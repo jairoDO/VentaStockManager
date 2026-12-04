@@ -154,6 +154,13 @@ class ConfiguracionGeneralAdmin(admin.ModelAdmin):
                 'con el umbral guardado.'
             ),
         }),
+        ('Clientes nuevos', {
+            'fields': ('clientes_nuevos_meses',),
+            'description': (
+                'El acceso rápido "Clientes nuevos" muestra las altas '
+                'registradas dentro de este período y sus teléfonos.'
+            ),
+        }),
         ('Informe diario por vendedor', {
             'fields': (
                 'informe_diario_titulo',
