@@ -168,7 +168,7 @@ def extracto_cliente(request, cliente_id):
 
  
 
-@user_passes_test(lambda user: user.is_superuser)
+@user_passes_test(lambda user: user.is_superuser, login_url='/admin/login/')
 def clientes_nuevos(request):
     """List clients created during the configurable recent period."""
     from configuracion.models import get_config
