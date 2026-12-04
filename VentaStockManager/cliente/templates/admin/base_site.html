@@ -18,11 +18,11 @@ completo de material/templates/admin/base_site.html acá y agregar
 el link al final.
 {% endcomment %}
 {% block extrastyle %}
-    {% if user.is_superuser and clientes_nuevos %}
+    {% if user.is_superuser %}
         <a href="/clientes/nuevos/"
            class="badge-solicitudes-lista"
            title="Clientes dados de alta durante los últimos meses configurados. Click para ver sus teléfonos.">
-            🆕 {{ clientes_nuevos }} clientes nuevos
+            🆕 {{ clientes_nuevos|default:0 }} clientes nuevos
         </a>
     {% endif %}
     {{ block.super }}
