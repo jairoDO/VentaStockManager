@@ -18,13 +18,6 @@ completo de material/templates/admin/base_site.html acá y agregar
 el link al final.
 {% endcomment %}
 {% block extrastyle %}
-    {% if user.is_superuser %}
-        <a href="/clientes/nuevos/"
-           class="badge-solicitudes-lista"
-           title="Clientes dados de alta durante los últimos meses configurados. Click para ver sus teléfonos.">
-            🆕 {{ clientes_nuevos|default:0 }} clientes nuevos
-        </a>
-    {% endif %}
     {{ block.super }}
     {% comment %}
     Ruta directa a propósito: en tests/local el manifest de Whitenoise puede
@@ -95,6 +88,13 @@ el link al final.
            class="badge-solicitudes-lista"
            title="Clientes que tienen teléfono cargado pero no tienen WhatsApp configurado. No reciben difusiones ni campañas hasta que se les complete el número.">
             📱 {{ clientes_sin_whatsapp }} sin WhatsApp
+        </a>
+    {% endif %}
+    {% if user.is_superuser %}
+        <a href="/clientes/nuevos/"
+           class="badge-solicitudes-lista"
+           title="Clientes dados de alta durante los últimos meses configurados. Click para ver sus teléfonos.">
+            🆕 {{ clientes_nuevos|default:0 }} clientes nuevos
         </a>
     {% endif %}
     {{ block.super }}
