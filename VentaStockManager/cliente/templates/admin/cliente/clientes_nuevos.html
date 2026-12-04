@@ -1,0 +1,40 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block title %}Clientes nuevos | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <h1>Clientes nuevos</h1>
+  <p>Altas registradas desde {{ desde|date:"d/m/Y" }} (últimos {{ meses }} meses).</p>
+
+  {% if filas %}
+    <table class="table table-striped">
+      <thead>
+        <tr>
+          <th>Cliente</th>
+          <th>Teléfono</th>
+          <th>WhatsApp</th>
+          <th>Fecha de alta</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for fila in filas %}
+          <tr>
+            <td>
+              <a href="{% url 'admin:cliente_cliente_change' fila.cliente.pk %}">
+                {{ fila.cliente.nombre }} {{ fila.cliente.apellido }}
+              </a>
+            </td>
+            <td>{{ fila.cliente.telefono|default:"—" }}</td>
+            <td>{{ fila.cliente.whatsapp_number|default:"—" }}</td>
+            <td>{{ fila.creado_en|date:"d/m/Y H:i" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>No hay clientes nuevos registrados en este período.</p>
+  {% endif %}
+</div>
+{% endblock %}
