@@ -5,10 +5,25 @@
 
 {% block content %}
 <div id="content-main">
+  <p><a href="/admin/">← Volver al administrador</a></p>
   <h1>Clientes nuevos</h1>
   <p>Altas registradas desde {{ desde|date:"d/m/Y" }} (últimos {{ meses }} meses).</p>
 
-  {% if filas %}
+  {% if page_obj.paginator.count %}
+    <p>
+      <a class="button" href="?page={{ page_obj.number }}&amp;export=page">
+        Descargar esta página (.vcf)
+      </a>
+      <a class="button" href="?export=all">
+        Descargar todos los contactos (.vcf)
+      </a>
+    </p>
+
+    <p>
+      Mostrando {{ page_obj.start_index }}–{{ page_obj.end_index }} de
+      {{ page_obj.paginator.count }} clientes.
+    </p>
+
     <table class="table table-striped">
       <thead>
         <tr>
@@ -33,8 +48,31 @@
         {% endfor %}
       </tbody>
     </table>
+
+    {% if page_obj.has_other_pages %}
+      <nav aria-label="Paginación de clientes nuevos">
+        {% if page_obj.has_previous %}
+          <a class="button" href="?page=1">Primera</a>
+          <a class="button" href="?page={{ page_obj.previous_page_number }}">Anterior</a>
+        {% endif %}
+        <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+          <a class="button" href="?page={{ page_obj.next_page_number }}">Siguiente</a>
+          <a class="button" href="?page={{ page_obj.paginator.num_pages }}">Última</a>
+        {% endif %}
+      </nav>
+    {% endif %}
   {% else %}
     <p>No hay clientes nuevos registrados en este período.</p>
   {% endif %}
+
+  <details>
+    <summary>Cómo agregar estos contactos al teléfono</summary>
+    <p>El archivo VCF contiene todos los contactos de la lista o solo los de esta página, según el botón elegido. Se incluyen los números de teléfono y WhatsApp disponibles; si ambos son iguales, se agrega una sola vez.</p>
+    <ul>
+      <li><strong>Android:</strong> descarga el archivo, ábrelo y elige importarlo con Contactos. Selecciona dónde guardarlos si el teléfono lo pregunta.</li>
+      <li><strong>iPhone:</strong> descarga el archivo y ábrelo desde Archivos. Toca el VCF y elige agregar todos los contactos.</li>
+    </ul>
+  </details>
 </div>
 {% endblock %}

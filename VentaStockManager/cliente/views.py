@@ -170,8 +170,9 @@ def extracto_cliente(request, cliente_id):
 
 @user_passes_test(lambda user: user.is_superuser, login_url='/admin/login/')
 def clientes_nuevos(request):
-    """List clients created during the configurable recent period."""
+    """Show and export clients created during the configurable recent period."""
     from configuracion.models import get_config
+    from django.core.paginator import Paginator
 
     config = get_config()
     meses = max(config.clientes_nuevos_meses, 1)
@@ -195,9 +196,63 @@ def clientes_nuevos(request):
         if object_pk in cliente_por_id
     ]
 
+    page_obj = Paginator(filas, 50).get_page(request.GET.get('page'))
+    exportar = request.GET.get('export')
+    if exportar in ('page', 'all'):
+        filas_exportar = page_obj.object_list if exportar == 'page' else filas
+        tarjetas = []
+
+        def escapar_vcard(valor):
+            return (
+                str(valor or '')
+                .replace('\\', '\\\\')
+                .replace('\r\n', '\\n')
+                .replace('\r', '\\n')
+                .replace('\n', '\\n')
+                .replace(',', '\\,')
+                .replace(';', '\\;')
+            )
+
+        def normalizar_numero(valor):
+            valor = str(valor or '').strip()
+            numero = ''.join(caracter for caracter in valor if caracter.isdigit())
+            if not numero or numero in ('0', '00000000'):
+                return ''
+            return ('+' if valor.startswith('+') else '') + numero
+
+        for fila in filas_exportar:
+            cliente = fila['cliente']
+            nombre = escapar_vcard(f'{cliente.nombre} {cliente.apellido}'.strip())
+            numeros = []
+            for valor in (cliente.telefono, cliente.whatsapp_number):
+                numero = normalizar_numero(valor)
+                if numero and numero not in numeros:
+                    numeros.append(numero)
+            if not numeros:
+                continue
+
+            tarjeta = [
+                'BEGIN:VCARD',
+                'VERSION:3.0',
+                f'FN:{nombre}',
+                f'N:{escapar_vcard(cliente.apellido)};{escapar_vcard(cliente.nombre)};;;',
+            ]
+            tarjeta.extend(f'TEL;TYPE=CELL:{numero}' for numero in numeros)
+            tarjeta.append('END:VCARD')
+            tarjetas.append('\r\n'.join(tarjeta))
+
+        response = HttpResponse(
+            '\r\n'.join(tarjetas) + ('\r\n' if tarjetas else ''),
+            content_type='text/vcard; charset=utf-8',
+        )
+        response['Content-Disposition'] = 'attachment; filename="clientes_nuevos.vcf"'
+        return response
+
     return render(request, 'admin/cliente/clientes_nuevos.html', {
-        'filas': filas,
+        'filas': page_obj.object_list,
         'meses': meses,
         'desde': desde,
         'hasta': ahora,
+        'page_obj': page_obj,
+        'paginator': page_obj.paginator,
     })
