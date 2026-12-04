@@ -205,11 +205,12 @@ def clientes_nuevos(request):
         def escapar_vcard(valor):
             return (
                 str(valor or '')
-                .replace('\\\\', '\\\\\\\\')
-                .replace('\\r\\n', '\\\\n')
-                .replace('\\n', '\\\\n')
-                .replace(',', '\\\\,')
-                .replace(';', '\\\\;')
+                .replace('\\', '\\\\')
+                .replace('\r\n', '\\n')
+                .replace('\r', '\\n')
+                .replace('\n', '\\n')
+                .replace(',', '\\,')
+                .replace(';', '\\;')
             )
 
         def normalizar_numero(valor):
@@ -238,10 +239,10 @@ def clientes_nuevos(request):
             ]
             tarjeta.extend(f'TEL;TYPE=CELL:{numero}' for numero in numeros)
             tarjeta.append('END:VCARD')
-            tarjetas.append('\\r\\n'.join(tarjeta))
+            tarjetas.append('\r\n'.join(tarjeta))
 
         response = HttpResponse(
-            '\\r\\n'.join(tarjetas) + ('\\r\\n' if tarjetas else ''),
+            '\r\n'.join(tarjetas) + ('\r\n' if tarjetas else ''),
             content_type='text/vcard; charset=utf-8',
         )
         response['Content-Disposition'] = 'attachment; filename="clientes_nuevos.vcf"'
