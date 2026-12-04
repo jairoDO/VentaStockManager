@@ -202,6 +202,13 @@ class ConfiguracionGeneral(models.Model):
             'Default 30.'
         ),
     )
+    # Período usado por el acceso rápido "Clientes nuevos" del admin.
+    # La fecha se obtiene del historial de auditoría de las altas de Cliente.
+    clientes_nuevos_meses = models.PositiveIntegerField(
+        default=2,
+        help_text='Cantidad de meses hacia atrás para listar clientes dados de alta recientemente. Default: 2.',
+    )
+
     alerta_inactividad_ultima_corrida_at = models.DateTimeField(
         null=True,
         blank=True,

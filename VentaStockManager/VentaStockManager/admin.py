@@ -115,6 +115,25 @@ class MyAdminSite(MaterialAdminSite):
                     )
                 except Exception:
                     ctx['clientes_sin_whatsapp'] = 0
+                # Clientes dados de alta en el período configurable.
+                try:
+                    from auditlog.models import LogEntry
+                    from dateutil.relativedelta import relativedelta
+                    from django.utils import timezone
+                    from configuracion.models import get_config
+
+                    meses = max(get_config().clientes_nuevos_meses, 1)
+                    desde = timezone.now() - relativedelta(months=meses)
+                    ids_altas = (
+                        LogEntry.objects.get_for_model(Cliente)
+                        .filter(action=LogEntry.Action.CREATE, timestamp__gte=desde)
+                        .values_list('object_pk', flat=True)
+                    )
+                    ctx['clientes_nuevos'] = Cliente.objects.filter(
+                        pk__in=list(ids_altas)
+                    ).count()
+                except Exception:
+                    ctx['clientes_nuevos'] = 0
         return ctx
 
     def get_app_list(self, request, app_label=None):

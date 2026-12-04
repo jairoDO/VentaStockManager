@@ -1,5 +1,9 @@
 from datetime import timedelta
 
+from dateutil.relativedelta import relativedelta
+from auditlog.models import LogEntry
+from django.contrib.auth.decorators import user_passes_test
+
 from django.shortcuts import render, get_object_or_404
 from cliente.models import Cliente, MovimientoCuenta, PrecioCliente
 from django.http import HttpResponse
@@ -163,3 +167,37 @@ def extracto_cliente(request, cliente_id):
     return render(request, 'cliente/extracto.html', contexto)
 
  
+
+@user_passes_test(lambda user: user.is_superuser, login_url='/admin/login/')
+def clientes_nuevos(request):
+    """List clients created during the configurable recent period."""
+    from configuracion.models import get_config
+
+    config = get_config()
+    meses = max(config.clientes_nuevos_meses, 1)
+    ahora = timezone.now()
+    desde = ahora - relativedelta(months=meses)
+
+    altas = (
+        LogEntry.objects.get_for_model(Cliente)
+        .filter(action=LogEntry.Action.CREATE, timestamp__gte=desde)
+        .order_by('-timestamp')
+    )
+    alta_por_cliente = {}
+    for entrada in altas:
+        alta_por_cliente.setdefault(str(entrada.object_pk), entrada.timestamp)
+
+    clientes = Cliente.objects.filter(pk__in=list(alta_por_cliente.keys()))
+    cliente_por_id = {str(cliente.pk): cliente for cliente in clientes}
+    filas = [
+        {'cliente': cliente_por_id[object_pk], 'creado_en': timestamp}
+        for object_pk, timestamp in alta_por_cliente.items()
+        if object_pk in cliente_por_id
+    ]
+
+    return render(request, 'admin/cliente/clientes_nuevos.html', {
+        'filas': filas,
+        'meses': meses,
+        'desde': desde,
+        'hasta': ahora,
+    })
