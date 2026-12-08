@@ -4,13 +4,15 @@ from dateutil.relativedelta import relativedelta
 from auditlog.models import LogEntry
 from django.contrib.auth.decorators import user_passes_test
 
-from django.shortcuts import render, get_object_or_404
+from django.shortcuts import render, get_object_or_404, redirect
 from cliente.models import Cliente, MovimientoCuenta, PrecioCliente
 from django.http import HttpResponse
 from django.contrib.auth.models import User
 from django.contrib.admin.views.decorators import staff_member_required
 from django.views.generic import ListView
 from django.utils import timezone
+from django.urls import reverse
+from django.views.decorators.http import require_POST
 from articulo.models import Articulo
 from dal import autocomplete
 from django.db import models
@@ -182,17 +184,29 @@ def clientes_nuevos(request):
     altas = (
         LogEntry.objects.get_for_model(Cliente)
         .filter(action=LogEntry.Action.CREATE, timestamp__gte=desde)
+        .select_related('actor', 'actor__vendedor')
         .order_by('-timestamp')
     )
     alta_por_cliente = {}
     for entrada in altas:
-        alta_por_cliente.setdefault(str(entrada.object_pk), entrada.timestamp)
+        alta_por_cliente.setdefault(str(entrada.object_pk), entrada)
 
-    clientes = Cliente.objects.filter(pk__in=list(alta_por_cliente.keys()))
+    clientes = (
+        Cliente.objects
+        .filter(
+            pk__in=list(alta_por_cliente.keys()),
+            new_client_reviewed=False,
+        )
+        .select_related('creado_por', 'creado_por__vendedor')
+    )
     cliente_por_id = {str(cliente.pk): cliente for cliente in clientes}
     filas = [
-        {'cliente': cliente_por_id[object_pk], 'creado_en': timestamp}
-        for object_pk, timestamp in alta_por_cliente.items()
+        {
+            'cliente': cliente_por_id[object_pk],
+            'creado_en': entrada.timestamp,
+            'vendedor': cliente_por_id[object_pk].creator_display_name(entrada.actor),
+        }
+        for object_pk, entrada in alta_por_cliente.items()
         if object_pk in cliente_por_id
     ]
 
@@ -256,3 +270,21 @@ def clientes_nuevos(request):
         'page_obj': page_obj,
         'paginator': page_obj.paginator,
     })
+
+
+@user_passes_test(lambda user: user.is_superuser, login_url='/admin/login/')
+@require_POST
+def review_new_client(request, cliente_id):
+    """Mark a new-client onboarding record as reviewed and remove it from the inbox."""
+    client = get_object_or_404(Cliente, pk=cliente_id)
+    Cliente.objects.filter(pk=client.pk, new_client_reviewed=False).update(
+        new_client_reviewed=True,
+        new_client_reviewed_at=timezone.now(),
+        new_client_reviewed_by=request.user,
+    )
+
+    target = reverse('cliente_clientes_nuevos')
+    page = request.POST.get('page')
+    if page and page.isdigit():
+        target = f'{target}?page={page}'
+    return redirect(target)

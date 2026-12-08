@@ -14,10 +14,8 @@ Reglas de elegibilidad (TODAS tienen que cumplirse):
   - Su última compra fue hace MÁS de `alerta_inactividad_dias` días.
   - El master flag `alerta_inactividad_habilitada` está prendido.
 
-Anti-spam / idempotencia: solo hay UNA alerta pendiente
-(revisada=False) por cliente a la vez. La task se puede correr N veces
-por día y no duplica alertas: si ya existe una sin revisar para el
-cliente, la saltea.
+Anti-spam: se omiten los clientes con una alerta pendiente o con una
+alerta registrada para la misma última compra, aunque ya esté revisada.
 
 Auto-resolución: cuando el cliente vuelve a comprar, la venta marca
 como revisadas todas sus alertas pendientes (ver `Venta.save`). Por eso
@@ -28,7 +26,7 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.utils import timezone
 
 
@@ -73,13 +71,11 @@ def procesar_clientes_inactivos() -> dict:
     for cliente in qs.iterator():
         candidatos += 1
 
-        # Anti-spam: si ya hay una alerta pendiente para este cliente,
-        # no creamos otra.
-        ya_pendiente = AlertaClienteInactivo.objects.filter(
+        already_reported = AlertaClienteInactivo.objects.filter(
+            Q(revisada=False) | Q(ultima_compra=cliente.ultima_compra),
             cliente=cliente,
-            revisada=False,
         ).exists()
-        if ya_pendiente:
+        if already_reported:
             ya_alertados += 1
             continue
 

@@ -2,12 +2,14 @@ from decimal import Decimal
 
 from django import forms
 from django.contrib import admin, messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import models
 from django.db.models import Sum, Subquery, OuterRef, Value, Count
 from django.db.models.functions import Coalesce
+from django.http import HttpResponseNotAllowed, HttpResponseRedirect
+from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
-from django.urls import reverse
+from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html
 
@@ -960,6 +962,28 @@ class PrecioClienteAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
 # ---------------------------------------------------------------------------
 # Alertas de clientes inactivos (solo superuser)
 # ---------------------------------------------------------------------------
+class InactiveReviewStatusFilter(admin.SimpleListFilter):
+    title = 'estado'
+    parameter_name = 'revisada__exact'
+
+    def lookups(self, request, model_admin):
+        return (('0', 'Pendientes'), ('1', 'Revisadas'), ('all', 'Todas'))
+
+    def choices(self, changelist):
+        selected = self.value() or '0'
+        for value, label in self.lookup_choices:
+            yield {
+                'selected': selected == value,
+                'query_string': changelist.get_query_string({self.parameter_name: value}),
+                'display': label,
+            }
+
+    def queryset(self, request, queryset):
+        if self.value() == 'all':
+            return queryset
+        return queryset.filter(revisada=self.value() == '1')
+
+
 class AlertaClienteInactivoAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
     """
     Bandeja de "clientes que dejaron de comprar". Las genera la task
@@ -969,15 +993,18 @@ class AlertaClienteInactivoAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
     marcar revisadas a mano desde acá.
     """
     icon_name = 'person_off'
+    change_list_template = 'admin/cliente/alertaclienteinactivo/change_list.html'
     list_display = (
         'created_at',
         'cliente_link',
+        'created_by_seller',
         'ultima_compra',
         'dias_inactivo',
         'revisada_badge',
+        'review_button',
     )
     # Por default solo las pendientes (sin revisar) son las que importan.
-    list_filter = ('revisada', 'created_at')
+    list_filter = (InactiveReviewStatusFilter, 'created_at')
     search_fields = ('cliente__nombre', 'cliente__apellido', 'cliente__telefono')
     readonly_fields = (
         'cliente', 'ultima_compra', 'dias_inactivo',
@@ -992,8 +1019,18 @@ class AlertaClienteInactivoAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
     )
     actions = ['accion_marcar_revisadas', 'accion_marcar_no_revisadas']
     date_hierarchy = 'created_at'
-    list_select_related = ('cliente',)
+    list_select_related = ('cliente', 'cliente__creado_por', 'cliente__creado_por__vendedor')
     ordering = ('-created_at',)
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                '<int:object_id>/review/',
+                self.admin_site.admin_view(self.review_inactive_client),
+                name='cliente_alertaclienteinactivo_review',
+            ),
+        ]
+        return custom_urls + super().get_urls()
 
     def cliente_link(self, obj):
         return format_html(
@@ -1002,6 +1039,11 @@ class AlertaClienteInactivoAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
         )
     cliente_link.short_description = 'Cliente'
     cliente_link.admin_order_field = 'cliente__nombre'
+
+    def created_by_seller(self, obj):
+        return obj.cliente.creator_display_name()
+    created_by_seller.short_description = 'Vendedor que dio el alta'
+    created_by_seller.admin_order_field = 'cliente__creado_por__username'
 
     def revisada_badge(self, obj):
         if obj.revisada:
@@ -1013,6 +1055,46 @@ class AlertaClienteInactivoAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
         )
     revisada_badge.short_description = 'Estado'
     revisada_badge.admin_order_field = 'revisada'
+
+    def review_button(self, obj):
+        if obj.revisada:
+            return '—'
+        review_url = reverse(
+            'admin:cliente_alertaclienteinactivo_review',
+            args=(obj.pk,),
+        )
+        return format_html(
+            '<button type="submit" form="inactive-client-review-form" '
+            'formaction="{}" aria-label="Marcar a {} como revisado" '
+            'style="border:0;border-radius:6px;background:#2e7d32;color:#fff;'
+            'cursor:pointer;font-weight:600;min-height:36px;padding:8px 12px;">'
+            '✓ Revisado</button>',
+            review_url,
+            obj.cliente.nombre_completo(),
+        )
+    review_button.short_description = 'Acción'
+
+    def review_inactive_client(self, request, object_id):
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        if request.method != 'POST':
+            return HttpResponseNotAllowed(['POST'])
+
+        alert = get_object_or_404(self.get_queryset(request), pk=object_id)
+        AlertaClienteInactivo.objects.filter(pk=alert.pk, revisada=False).update(
+            revisada=True,
+            revisada_at=timezone.now(),
+            revisada_por=request.user,
+        )
+
+        self.message_user(
+            request,
+            'El cliente inactivo fue marcado como revisado.',
+            level=messages.SUCCESS,
+        )
+        changelist_url = reverse('admin:cliente_alertaclienteinactivo_changelist')
+        filters = request.POST.get('filters', '')
+        return HttpResponseRedirect(f'{changelist_url}?{filters}' if filters else changelist_url)
 
     def save_model(self, request, obj, form, change):
         # Firmar quién marcó/desmarcó `revisada`.

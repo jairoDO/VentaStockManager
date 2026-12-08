@@ -55,6 +55,21 @@ class Cliente(models.Model):
         on_delete=models.SET_NULL,
         help_text='Usuario que dio de alta al cliente.',
     )
+    new_client_reviewed = models.BooleanField(
+        default=False,
+        db_index=True,
+        editable=False,
+        help_text='Indica que el alta del cliente ya fue controlada.',
+    )
+    new_client_reviewed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    new_client_reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name='+',
+        on_delete=models.SET_NULL,
+    )
 
     # Cartera comercial. `vendedor_asignado` es la relación efectiva que
     # controla qué clientes aparecen al cargar una venta. Para los clientes
@@ -80,6 +95,17 @@ class Cliente(models.Model):
         default=False,
         help_text='Indica que el administrador revisó la asignación.',
     )
+
+    def creator_display_name(self, fallback_user=None):
+        """Return the most useful operator name for the user who created the client."""
+        user = self.creado_por or fallback_user
+        if not user:
+            return 'Sin registrar'
+
+        seller = getattr(user, 'vendedor', None)
+        if seller:
+            return seller.display_name()
+        return user.get_full_name().strip() or user.username
 
     # Cómo prefiere ESTE cliente recibir la lista de precios. Si está
     # en NULL (default), se aplica el modo global de

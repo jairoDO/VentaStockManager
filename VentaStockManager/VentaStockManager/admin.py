@@ -130,7 +130,8 @@ class MyAdminSite(MaterialAdminSite):
                         .values_list('object_pk', flat=True)
                     )
                     ctx['clientes_nuevos'] = Cliente.objects.filter(
-                        pk__in=list(ids_altas)
+                        pk__in=list(ids_altas),
+                        new_client_reviewed=False,
                     ).count()
                 except Exception:
                     ctx['clientes_nuevos'] = 0

@@ -6,6 +6,7 @@ from .views import (
     ClienteAutocomplete,
     extracto_cliente,
     clientes_nuevos,
+    review_new_client,
 )
 from .views_movimientos import registrar_movimiento, crear_cuenta_cliente
 from .views_cartera import gestionar_cartera_clientes
@@ -15,6 +16,11 @@ urlpatterns = [
     path('cartera/', gestionar_cartera_clientes, name='cliente_cartera'),
     path('rutas-semanales/', gestionar_rutas_semanales, name='cliente_rutas_semanales'),
     path('nuevos/', clientes_nuevos, name='cliente_clientes_nuevos'),
+    path(
+        'nuevos/<int:cliente_id>/review/',
+        review_new_client,
+        name='cliente_review_new_client',
+    ),
     path('mostrar_todos_los_clientes/', mostrar_todos_los_clientes, name='clientes'),
     path('procesar_nuevo_cliente/', procesar_nuevo_cliente, name='procesar_cliente'),
     path('mis-articulos/', ListaArticulosView.as_view(), name='mis_articulos'),

@@ -1,78 +1,320 @@
-{% extends "admin/base_site.html" %}
-{% load i18n %}
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clientes nuevos | Administración</title>
+<style>
+  body {
+    background: #f5f7f8;
+    font: 15px/1.5 system-ui, sans-serif;
+    margin: 0;
+  }
+  .new-clients-page {
+    color: #263238;
+    margin: 0 auto;
+    max-width: 1320px;
+    padding: 24px 24px 36px;
+  }
+  .new-clients-page * { box-sizing: border-box; }
+  .new-clients-back {
+    color: #546e7a;
+    display: inline-flex;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 18px;
+    text-decoration: none;
+  }
+  .new-clients-back:hover { color: #1565c0; }
+  .new-clients-hero {
+    align-items: flex-start;
+    display: flex;
+    gap: 24px;
+    justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .new-clients-heading { max-width: 700px; }
+  .new-clients-heading h1 {
+    color: #17252c;
+    font-size: clamp(28px, 4vw, 40px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    margin: 0 0 8px;
+  }
+  .new-clients-heading p { color: #607d8b; font-size: 16px; margin: 0; }
+  .new-clients-count {
+    background: #e3f2fd;
+    border: 1px solid #bbdefb;
+    border-radius: 12px;
+    color: #0d47a1;
+    min-width: 150px;
+    padding: 14px 18px;
+    text-align: center;
+  }
+  .new-clients-count strong { display: block; font-size: 28px; line-height: 1; }
+  .new-clients-count span { display: block; font-size: 13px; margin-top: 5px; }
+  .new-clients-help {
+    align-items: flex-start;
+    background: #eef7ee;
+    border: 1px solid #b7d8b8;
+    border-radius: 10px;
+    color: #244b27;
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+    padding: 14px 16px;
+  }
+  .new-clients-help-icon {
+    align-items: center;
+    background: #2e7d32;
+    border-radius: 50%;
+    color: #fff;
+    display: inline-flex;
+    flex: 0 0 26px;
+    font-weight: 700;
+    height: 26px;
+    justify-content: center;
+  }
+  .new-clients-help strong { display: block; margin-bottom: 2px; }
+  .new-clients-toolbar {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .new-clients-range { color: #607d8b; font-size: 14px; }
+  .new-clients-downloads { display: flex; flex-wrap: wrap; gap: 8px; }
+  .new-clients-button {
+    align-items: center;
+    border: 1px solid #90a4ae;
+    border-radius: 7px;
+    color: #37474f !important;
+    display: inline-flex;
+    font-size: 14px;
+    font-weight: 600;
+    min-height: 40px;
+    padding: 8px 13px;
+    text-decoration: none !important;
+  }
+  .new-clients-button:hover { background: #eceff1; }
+  .new-clients-table-card {
+    background: #fff;
+    border: 1px solid #dce3e7;
+    border-radius: 12px;
+    box-shadow: 0 3px 14px rgba(38, 50, 56, 0.06);
+    overflow-x: auto;
+  }
+  .new-clients-table { border-collapse: collapse; margin: 0; width: 100%; }
+  .new-clients-table th {
+    background: #f5f7f8;
+    border-bottom: 1px solid #dce3e7;
+    color: #546e7a;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.045em;
+    padding: 13px 16px;
+    text-align: left;
+    text-transform: uppercase;
+  }
+  .new-clients-table td {
+    border-bottom: 1px solid #edf0f2;
+    color: #37474f;
+    padding: 14px 16px;
+    vertical-align: middle;
+  }
+  .new-clients-table tbody tr:last-child td { border-bottom: 0; }
+  .new-clients-table tbody tr:hover { background: #fafcfd; }
+  .new-clients-name { color: #1565c0 !important; font-weight: 700; text-decoration: none !important; }
+  .new-clients-name:hover { text-decoration: underline !important; }
+  .new-clients-meta { color: #546e7a; display: block; font-size: 13px; margin-top: 3px; }
+  .new-clients-field-label { display: none; }
+  .new-clients-review {
+    background: #2e7d32;
+    border: 0;
+    border-radius: 7px;
+    color: #fff;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 700;
+    min-height: 44px;
+    padding: 9px 14px;
+    white-space: nowrap;
+  }
+  .new-clients-review:hover { background: #1b5e20; }
+  .new-clients-review:focus-visible { outline: 3px solid #90caf9; outline-offset: 2px; }
+  .new-clients-pagination {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+    margin-top: 20px;
+  }
+  .new-clients-page-number { color: #546e7a; font-size: 14px; padding: 0 8px; }
+  .new-clients-empty {
+    background: #fff;
+    border: 1px solid #dce3e7;
+    border-radius: 12px;
+    padding: 48px 24px;
+    text-align: center;
+  }
+  .new-clients-empty-icon { color: #2e7d32; font-size: 42px; line-height: 1; }
+  .new-clients-empty h2 { color: #263238; font-size: 22px; margin: 12px 0 6px; }
+  .new-clients-empty p { color: #546e7a; margin: 0; }
+  .new-clients-details {
+    background: #fff;
+    border: 1px solid #dce3e7;
+    border-radius: 10px;
+    margin-top: 20px;
+    padding: 14px 16px;
+  }
+  .new-clients-details summary { color: #37474f; cursor: pointer; font-weight: 700; }
+  .new-clients-details p, .new-clients-details li { color: #607d8b; line-height: 1.55; }
+  @media (max-width: 720px) {
+    .new-clients-page { padding: 16px 16px 28px; }
+    .new-clients-hero { display: block; }
+    .new-clients-count { margin-top: 16px; text-align: left; width: 100%; }
+    .new-clients-count strong, .new-clients-count span { display: inline; }
+    .new-clients-count span { margin-left: 6px; }
+    .new-clients-toolbar { align-items: stretch; display: block; }
+    .new-clients-downloads { margin-top: 10px; }
+    .new-clients-downloads .new-clients-button { justify-content: center; width: 100%; }
+    .new-clients-table-card { background: transparent; border: 0; box-shadow: none; }
+    .new-clients-table, .new-clients-table tbody { display: block; }
+    .new-clients-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .new-clients-table tr {
+      background: #fff;
+      border: 1px solid #dce3e7;
+      border-radius: 12px;
+      display: grid;
+      gap: 12px;
+      margin-bottom: 12px;
+      padding: 16px;
+    }
+    .new-clients-table td { border: 0; display: block; padding: 0; }
+    .new-clients-field-label { color: #546e7a; display: block; font-size: 13px; font-weight: 600; }
+    .new-clients-review { width: 100%; }
+  }
+</style>
+</head>
+<body>
 
-{% block title %}Clientes nuevos | {{ site_title|default:_('Django site admin') }}{% endblock %}
+<main class="new-clients-page">
+  <a class="new-clients-back" href="{% url 'admin:index' %}">← Volver al administrador</a>
 
-{% block content %}
-<div id="content-main">
-  <p><a href="/admin/">← Volver al administrador</a></p>
-  <h1>Clientes nuevos</h1>
-  <p>Altas registradas desde {{ desde|date:"d/m/Y" }} (últimos {{ meses }} meses).</p>
+  <header class="new-clients-hero">
+    <div class="new-clients-heading">
+      <h1>Clientes nuevos</h1>
+      <p>Altas pendientes de control desde {{ desde|date:"d/m/Y" }} · últimos {{ meses }} meses.</p>
+    </div>
+    <div class="new-clients-count" aria-label="Cantidad de altas pendientes">
+      <strong>{{ page_obj.paginator.count }}</strong>
+      <span>altas pendientes</span>
+    </div>
+  </header>
+
+  <section class="new-clients-help" aria-label="Ayuda sobre el estado revisado">
+    <span class="new-clients-help-icon" aria-hidden="true">✓</span>
+    <div>
+      <strong>¿Qué significa “Revisado”?</strong>
+      Confirma que controlaste el alta. El cliente sale de Pendientes y sigue disponible en el listado general.
+    </div>
+  </section>
 
   {% if page_obj.paginator.count %}
-    <p>
-      <a class="button" href="?page={{ page_obj.number }}&amp;export=page">
-        Descargar esta página (.vcf)
-      </a>
-      <a class="button" href="?export=all">
-        Descargar todos los contactos (.vcf)
-      </a>
-    </p>
+    <div class="new-clients-toolbar">
+      <div class="new-clients-range">
+        Mostrando {{ page_obj.start_index }}–{{ page_obj.end_index }} de {{ page_obj.paginator.count }}.
+      </div>
+      <div class="new-clients-downloads" aria-label="Descargar contactos">
+        <a class="new-clients-button" href="?page={{ page_obj.number }}&amp;export=page">↓ Descargar esta página (.vcf)</a>
+        <a class="new-clients-button" href="?export=all">↓ Descargar pendientes (.vcf)</a>
+      </div>
+    </div>
 
-    <p>
-      Mostrando {{ page_obj.start_index }}–{{ page_obj.end_index }} de
-      {{ page_obj.paginator.count }} clientes.
-    </p>
-
-    <table class="table table-striped">
-      <thead>
-        <tr>
-          <th>Cliente</th>
-          <th>Teléfono</th>
-          <th>WhatsApp</th>
-          <th>Fecha de alta</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for fila in filas %}
-          <tr>
-            <td>
-              <a href="{% url 'admin:cliente_cliente_change' fila.cliente.pk %}">
-                {{ fila.cliente.nombre }} {{ fila.cliente.apellido }}
-              </a>
-            </td>
-            <td>{{ fila.cliente.telefono|default:"—" }}</td>
-            <td>{{ fila.cliente.whatsapp_number|default:"—" }}</td>
-            <td>{{ fila.creado_en|date:"d/m/Y H:i" }}</td>
+    <div class="new-clients-table-card">
+      <table class="new-clients-table" role="table" aria-label="Altas de clientes pendientes">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Cliente</th>
+            <th scope="col" role="columnheader">Vendedor que dio el alta</th>
+            <th scope="col" role="columnheader">Contacto</th>
+            <th scope="col" role="columnheader">Fecha de alta</th>
+            <th scope="col" role="columnheader">Acción</th>
           </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+        </thead>
+        <tbody role="rowgroup">
+          {% for fila in filas %}
+            <tr role="row">
+              <td role="cell">
+                <a class="new-clients-name" href="{% url 'admin:cliente_cliente_change' fila.cliente.pk %}">
+                  {{ fila.cliente.nombre }} {{ fila.cliente.apellido }}
+                </a>
+              </td>
+              <td role="cell">
+                <span class="new-clients-field-label" aria-hidden="true">Vendedor que dio el alta</span>
+                {{ fila.vendedor }}
+              </td>
+              <td role="cell">
+                <span class="new-clients-field-label" aria-hidden="true">Contacto</span>
+                {% if fila.cliente.telefono and fila.cliente.telefono != '00000000' %}
+                  Tel.: {{ fila.cliente.telefono }}
+                {% elif not fila.cliente.whatsapp_number %}
+                  Sin registrar
+                {% endif %}
+                {% if fila.cliente.whatsapp_number %}
+                  <span class="new-clients-meta">WhatsApp: {{ fila.cliente.whatsapp_number }}</span>
+                {% endif %}
+              </td>
+              <td role="cell">
+                <span class="new-clients-field-label" aria-hidden="true">Fecha de alta</span>
+                {{ fila.creado_en|date:"d/m/Y H:i" }}
+              </td>
+              <td role="cell">
+                <form method="post" action="{% url 'cliente_review_new_client' fila.cliente.pk %}">
+                  {% csrf_token %}
+                  <input type="hidden" name="page" value="{{ page_obj.number }}">
+                  <button class="new-clients-review" type="submit" aria-label="Revisado: {{ fila.cliente.nombre_completo }}">✓ Revisado</button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
 
     {% if page_obj.has_other_pages %}
-      <nav aria-label="Paginación de clientes nuevos">
+      <nav class="new-clients-pagination" aria-label="Paginación de clientes nuevos">
         {% if page_obj.has_previous %}
-          <a class="button" href="?page=1">Primera</a>
-          <a class="button" href="?page={{ page_obj.previous_page_number }}">Anterior</a>
+          <a class="new-clients-button" href="?page=1">Primera</a>
+          <a class="new-clients-button" href="?page={{ page_obj.previous_page_number }}">← Anterior</a>
         {% endif %}
-        <span>Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+        <span class="new-clients-page-number">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
         {% if page_obj.has_next %}
-          <a class="button" href="?page={{ page_obj.next_page_number }}">Siguiente</a>
-          <a class="button" href="?page={{ page_obj.paginator.num_pages }}">Última</a>
+          <a class="new-clients-button" href="?page={{ page_obj.next_page_number }}">Siguiente →</a>
+          <a class="new-clients-button" href="?page={{ page_obj.paginator.num_pages }}">Última</a>
         {% endif %}
       </nav>
     {% endif %}
   {% else %}
-    <p>No hay clientes nuevos registrados en este período.</p>
+    <section class="new-clients-empty">
+      <div class="new-clients-empty-icon" aria-hidden="true">✓</div>
+      <h2>Todo revisado</h2>
+      <p>No hay altas pendientes de control en este período.</p>
+    </section>
   {% endif %}
 
-  <details>
+  <details class="new-clients-details">
     <summary>Cómo agregar estos contactos al teléfono</summary>
-    <p>El archivo VCF contiene todos los contactos de la lista o solo los de esta página, según el botón elegido. Se incluyen los números de teléfono y WhatsApp disponibles; si ambos son iguales, se agrega una sola vez.</p>
+    <p>El archivo VCF incluye los números disponibles. Si teléfono y WhatsApp son iguales, se agrega una sola vez.</p>
     <ul>
-      <li><strong>Android:</strong> descarga el archivo, ábrelo y elige importarlo con Contactos. Selecciona dónde guardarlos si el teléfono lo pregunta.</li>
-      <li><strong>iPhone:</strong> descarga el archivo y ábrelo desde Archivos. Toca el VCF y elige agregar todos los contactos.</li>
+      <li><strong>Android:</strong> abrí el archivo descargado y elegí importarlo con Contactos.</li>
+      <li><strong>iPhone:</strong> abrilo desde Archivos, tocá el VCF y elegí agregar todos los contactos.</li>
     </ul>
   </details>
-</div>
-{% endblock %}
+</main>
+</body>
+</html>

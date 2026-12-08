@@ -1,0 +1,18 @@
+{% extends "admin/change_list.html" %}
+
+{% block content %}
+<div style="width:100%;min-width:0;">
+  <div style="background:#eef7ee;border:1px solid #b7d8b8;border-radius:8px;color:#244b27;margin:0 0 18px;padding:14px 16px;">
+    <strong>¿Qué significa “Revisado”?</strong>
+    <div style="margin-top:4px;">
+      Confirma que el caso ya fue controlado. La alerta sale de Pendientes y conserva su historial.
+      Podés usar los casilleros y la acción masiva para revisar varios a la vez.
+    </div>
+  </div>
+  <form id="inactive-client-review-form" method="post" hidden>
+    {% csrf_token %}
+    <input type="hidden" name="filters" value="{{ request.GET.urlencode }}">
+  </form>
+  {{ block.super }}
+</div>
+{% endblock %}
