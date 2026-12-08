@@ -82,6 +82,54 @@ class ClientReviewWorkflowTests(TestCase):
             reverse('admin:cliente_alertaclienteinactivo_review', args=(alert.pk,)),
         )
 
+    def test_both_lists_show_latest_sale_seller_when_creator_is_missing(self):
+        historical_client = Cliente.objects.create(nombre='Cliente', apellido='Histórico')
+        latest_seller = Vendedor.objects.create(
+            usuario=User.objects.create_user(username='ultima-vendedora'),
+            nombre='Ana',
+            apellido='López',
+        )
+        today = timezone.now().date()
+        for seller, days_ago in ((latest_seller, 45), (self.seller, 80)):
+            sale_date = today - timedelta(days=days_ago)
+            Venta.objects.create(
+                cliente=historical_client,
+                vendedor=seller,
+                fecha_compra=sale_date,
+                fecha_entrega=sale_date,
+            )
+        AlertaClienteInactivo.objects.create(cliente=historical_client, dias_inactivo=45)
+
+        for view in ('cliente_clientes_nuevos', 'admin:cliente_alertaclienteinactivo_changelist'):
+            with self.subTest(view=view):
+                response = self.client.get(reverse(view))
+                self.assertContains(response, 'ultima-vendedora · Última venta')
+                self.assertNotContains(response, 'maria · Última venta')
+
+        historical_client.refresh_from_db()
+        self.assertIsNone(historical_client.creado_por)
+
+    def test_both_lists_prefer_the_creator_over_the_latest_sale_seller(self):
+        other_seller = Vendedor.objects.create(
+            usuario=User.objects.create_user(username='otro-vendedor'),
+            nombre='José',
+            apellido='Díaz',
+        )
+        sale_date = timezone.now().date() - timedelta(days=45)
+        Venta.objects.create(
+            cliente=self.client_record,
+            vendedor=other_seller,
+            fecha_compra=sale_date,
+            fecha_entrega=sale_date,
+        )
+        AlertaClienteInactivo.objects.create(cliente=self.client_record, dias_inactivo=45)
+
+        for view in ('cliente_clientes_nuevos', 'admin:cliente_alertaclienteinactivo_changelist'):
+            with self.subTest(view=view):
+                response = self.client.get(reverse(view))
+                self.assertContains(response, self.seller.display_name())
+                self.assertNotContains(response, 'otro-vendedor · Última venta')
+
     def test_reviewing_inactive_client_removes_it_from_default_inbox(self):
         alert = AlertaClienteInactivo.objects.create(
             cliente=self.client_record,

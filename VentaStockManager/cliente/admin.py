@@ -16,6 +16,7 @@ from django.utils.html import format_html
 from cliente.models import (
     CarteraCliente, Cliente, CuentaCliente, DireccionCliente, MovimientoCuenta, PrecioCliente,
     AlertaClienteInactivo, HorarioAtencionCliente, RutaSemanalCliente,
+    latest_sale_seller_username,
 )
 from cliente.admin_permissions import SuperuserOnlyAdminMixin, StaffFullAccessAdminMixin
 from vendedor.models import Vendedor
@@ -1022,6 +1023,11 @@ class AlertaClienteInactivoAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
     list_select_related = ('cliente', 'cliente__creado_por', 'cliente__creado_por__vendedor')
     ordering = ('-created_at',)
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            latest_sale_seller=latest_sale_seller_username('cliente_id'),
+        )
+
     def get_urls(self):
         custom_urls = [
             path(
@@ -1041,8 +1047,19 @@ class AlertaClienteInactivoAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
     cliente_link.admin_order_field = 'cliente__nombre'
 
     def created_by_seller(self, obj):
-        return obj.cliente.creator_display_name()
-    created_by_seller.short_description = 'Vendedor que dio el alta'
+        creator_name = obj.cliente.creator_display_name()
+        if creator_name:
+            return creator_name
+        if obj.latest_sale_seller:
+            return format_html(
+                '<span class="latest-sale-seller" '
+                'style="display:inline-block;background:#fff1cf;color:#734c00;'
+                'border-radius:6px;padding:3px 7px;font-weight:600;">'
+                '{} · Última venta</span>',
+                obj.latest_sale_seller,
+            )
+        return 'Sin vendedor registrado'
+    created_by_seller.short_description = 'Vendedor'
     created_by_seller.admin_order_field = 'cliente__creado_por__username'
 
     def revisada_badge(self, obj):

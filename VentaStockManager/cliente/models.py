@@ -4,8 +4,18 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.db.models import Sum
+from django.db.models import OuterRef, Subquery, Sum
 from django.urls import reverse
+
+
+def latest_sale_seller_username(client_field):
+    """Look up the seller of the latest recorded sale for an outer client ID."""
+    from venta.models import Venta
+
+    latest_sale = Venta.objects.filter(cliente_id=OuterRef(client_field)).order_by(
+        '-fecha_compra', '-pk',
+    )
+    return Subquery(latest_sale.values('vendedor__usuario__username')[:1])
 
 
 class Cliente(models.Model):
@@ -100,7 +110,7 @@ class Cliente(models.Model):
         """Return the most useful operator name for the user who created the client."""
         user = self.creado_por or fallback_user
         if not user:
-            return 'Sin registrar'
+            return None
 
         seller = getattr(user, 'vendedor', None)
         if seller:

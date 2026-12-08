@@ -131,6 +131,14 @@
   .new-clients-name:hover { text-decoration: underline !important; }
   .new-clients-meta { color: #546e7a; display: block; font-size: 13px; margin-top: 3px; }
   .new-clients-field-label { display: none; }
+  .latest-sale-seller {
+    background: #fff1cf;
+    border-radius: 6px;
+    color: #734c00;
+    display: inline-block;
+    font-weight: 600;
+    padding: 3px 7px;
+  }
   .new-clients-review {
     background: #2e7d32;
     border: 0;
@@ -221,6 +229,7 @@
     <div>
       <strong>¿Qué significa “Revisado”?</strong>
       Confirma que controlaste el alta. El cliente sale de Pendientes y sigue disponible en el listado general.
+      <div>Si falta quién dio el alta, se indica en ámbar el vendedor de la última venta.</div>
     </div>
   </section>
 
@@ -240,7 +249,7 @@
         <thead role="rowgroup">
           <tr role="row">
             <th scope="col" role="columnheader">Cliente</th>
-            <th scope="col" role="columnheader">Vendedor que dio el alta</th>
+            <th scope="col" role="columnheader">Vendedor</th>
             <th scope="col" role="columnheader">Contacto</th>
             <th scope="col" role="columnheader">Fecha de alta</th>
             <th scope="col" role="columnheader">Acción</th>
@@ -255,8 +264,14 @@
                 </a>
               </td>
               <td role="cell">
-                <span class="new-clients-field-label" aria-hidden="true">Vendedor que dio el alta</span>
-                {{ fila.vendedor }}
+                <span class="new-clients-field-label" aria-hidden="true">Vendedor</span>
+                {% if fila.creator_name %}
+                  {{ fila.creator_name }}
+                {% elif fila.cliente.latest_sale_seller %}
+                  <span class="latest-sale-seller">{{ fila.cliente.latest_sale_seller }} · Última venta</span>
+                {% else %}
+                  Sin vendedor registrado
+                {% endif %}
               </td>
               <td role="cell">
                 <span class="new-clients-field-label" aria-hidden="true">Contacto</span>

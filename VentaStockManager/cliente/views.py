@@ -5,7 +5,7 @@ from auditlog.models import LogEntry
 from django.contrib.auth.decorators import user_passes_test
 
 from django.shortcuts import render, get_object_or_404, redirect
-from cliente.models import Cliente, MovimientoCuenta, PrecioCliente
+from cliente.models import Cliente, MovimientoCuenta, PrecioCliente, latest_sale_seller_username
 from django.http import HttpResponse
 from django.contrib.auth.models import User
 from django.contrib.admin.views.decorators import staff_member_required
@@ -198,13 +198,14 @@ def clientes_nuevos(request):
             new_client_reviewed=False,
         )
         .select_related('creado_por', 'creado_por__vendedor')
+        .annotate(latest_sale_seller=latest_sale_seller_username('pk'))
     )
     cliente_por_id = {str(cliente.pk): cliente for cliente in clientes}
     filas = [
         {
             'cliente': cliente_por_id[object_pk],
             'creado_en': entrada.timestamp,
-            'vendedor': cliente_por_id[object_pk].creator_display_name(entrada.actor),
+            'creator_name': cliente_por_id[object_pk].creator_display_name(entrada.actor),
         }
         for object_pk, entrada in alta_por_cliente.items()
         if object_pk in cliente_por_id
