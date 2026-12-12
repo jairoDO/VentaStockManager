@@ -3,6 +3,9 @@
 {% block object-tools-items %}
   {% if request.user.is_superuser %}
     <li>
+      <a href="{% url 'cliente_duplicates' %}" class="addlink">Posibles duplicados</a>
+    </li>
+    <li>
       <a href="{% url 'cliente_cartera' %}" class="addlink">Asignar clientes a vendedores</a>
     </li>
   {% endif %}

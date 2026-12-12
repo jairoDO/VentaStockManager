@@ -1,0 +1,140 @@
+{% extends 'cliente/duplicates_base.html' %}
+
+{% block title %}Revisar fusión de clientes{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'cliente_duplicates' %}">← Volver a posibles duplicados</a>
+  <h1>Revisar fusión</h1>
+  <p class="subtle">Elegí qué ficha conservar. El historial del grupo se reunirá allí y las demás fichas quedarán como borradores inactivos.</p>
+  {% if merge_error %}<p class="card warning" role="alert">{{ merge_error }}</p>{% endif %}
+
+  <section class="card destination" aria-label="Resultado antes de confirmar">
+    <h2>Después de fusionar: {{ preview.sales }} venta{{ preview.sales|pluralize:"s" }} en la ficha #{{ preview.target.pk }}</h2>
+    <p>{{ preview.orders }} pedido{{ preview.orders|pluralize:"s" }} con comprobante PDF</p>
+    <p>{{ preview.movements }} movimiento{{ preview.movements|pluralize:"s" }} · Saldo combinado: <strong>${{ preview.balance|floatformat:2 }}</strong></p>
+    <p>Ficha activa: <strong>#{{ preview.target.pk }} · {{ preview.target.nombre_completo }}</strong><br>
+       Borradores: {% for client_id in preview.source_ids %}#{{ client_id }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+  </section>
+
+  <div class="cards">
+    {% for row in preview.rows %}
+      <article class="card {% if row.client.pk == preview.target.pk %}destination{% endif %}">
+        <div class="tags"><span class="badge {% if row.client.pk == preview.target.pk %}strong{% endif %}">{% if row.client.pk == preview.target.pk %}Queda activa{% else %}Pasa a borrador{% endif %} · #{{ row.client.pk }}</span></div>
+        <h2 class="identity">{{ row.client.nombre_completo }}</h2>
+        <p class="identity"><strong>{{ row.sales }} venta{{ row.sales|pluralize:"s" }} actualmente en esta ficha</strong></p>
+        <dl>
+          <dt>Pedidos con PDF</dt><dd>{{ row.orders }}</dd>
+          <dt>Teléfono</dt><dd>{{ row.client.telefono|default:"—" }}</dd>
+          <dt>WhatsApp</dt><dd>{{ row.client.whatsapp_number|default:"—" }}</dd>
+          <dt>Dirección</dt><dd>{{ row.client.direccion|default:"—" }}</dd>
+          <dt>Vendedor asignado</dt><dd>{{ row.client.vendedor_asignado|default:"—" }}</dd>
+          <dt>Movimientos</dt><dd>{{ row.movements }}</dd>
+          <dt>Saldo</dt><dd>${{ row.balance|floatformat:2 }}</dd>
+        </dl>
+        {% if row.client.direcciones.all %}
+          <details style="margin-top:10px;">
+            <summary>Direcciones registradas</summary>
+            <ul>
+              {% for address in row.client.direcciones.all %}
+                <li>{{ address.direccion_texto|default:address.etiqueta }}{% if address.localidad %}, {{ address.localidad }}{% endif %}</li>
+              {% endfor %}
+            </ul>
+          </details>
+        {% endif %}
+        <div class="actions">
+          {% if row.client.pk != preview.target.pk %}
+            <a class="button" href="?candidate={{ candidate_token|urlencode }}&amp;target={{ row.client.pk }}">Conservar ficha #{{ row.client.pk }}</a>
+          {% endif %}
+          <a href="{% url 'cliente_extracto' row.client.pk %}#ventas">Ver ventas, pedidos y PDF · ficha #{{ row.client.pk }}</a>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+
+  {% if preview.matching_orders %}
+    <section class="card warning" aria-labelledby="order-matches-title">
+      <h2 id="order-matches-title">Posibles pedidos duplicados</h2>
+      <p>Estos pedidos tienen la misma fecha de compra, artículos, cantidades e importe. Si encontrás una carga repetida, revisá el pedido y su cobro antes de fusionar las fichas.</p>
+      {% for orders in preview.matching_orders %}
+        <div class="order-comparison">
+          <h3>{{ orders.0.purchase_date|date:"d/m/Y" }} · ${{ orders.0.total|floatformat:"2g" }} por pedido</h3>
+          <div class="cards">
+            {% for order in orders %}
+              <article class="card">
+                <h3>Pedido #{{ order.order_id }} · Ficha #{{ order.client_id }}</h3>
+                <dl>
+                  <dt>Estado</dt><dd>{{ order.state }}</dd>
+                  <dt>Vendedor</dt><dd>{{ order.seller }}</dd>
+                  <dt>Entrega</dt><dd>{{ order.delivery_date|date:"d/m/Y" }} · {{ order.address|default:"Sin dirección" }}</dd>
+                  <dt>Pago</dt><dd>{% if order.paid %}Marcado como pagado{% else %}Sin marcar como pagado{% endif %}</dd>
+                  {% if order.payment is not None %}
+                    <dt>Cobro vinculado</dt><dd>${{ order.payment|floatformat:"2g" }}</dd>
+                  {% endif %}
+                  {% if order.delivery_payment %}
+                    <dt>Cobro en entrega</dt><dd>{{ order.delivery_payment }}</dd>
+                  {% endif %}
+                </dl>
+                <ul>
+                  {% for item in order.items %}<li>{{ item.quantity }} × {{ item.name }}</li>{% endfor %}
+                </ul>
+                <div class="actions">
+                  <a href="{% url 'admin:venta_pedido_change' order.order_id %}">Abrir pedido #{{ order.order_id }}</a>
+                  <a href="{% url 'generar_pdf_pedido' order.order_id %}" aria-label="Descargar PDF del pedido #{{ order.order_id }}">Descargar PDF</a>
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        </div>
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>Confirmar fusión</h2>
+    <p>Caja diaria conserva sus importes y fechas. La ficha elegida mantiene sus datos de contacto y se completan sus campos vacíos con datos utilizables de las otras fichas.</p>
+    <p>Podés deshacer la fusión desde el historial mientras las fichas y sus movimientos sigan tal como quedaron después de fusionar.</p>
+    {% if preview.conflicts %}
+      <div class="card warning">
+        <strong>Coincidencias que requieren revisar el resultado</strong>
+        <p>Para cada precio, horario, ruta o campaña repetida tiene prioridad la ficha elegida. Si le falta ese dato, se toma de la ficha más reciente que lo tenga. Las otras versiones se conservan con sus borradores.</p>
+        <ul>
+          {% for conflict in preview.conflicts %}<li>{{ conflict.label }}: {{ conflict.count }}</li>{% endfor %}
+        </ul>
+        {% if preview.price_conflicts %}
+          <details>
+            <summary>Ver diferencias de precios pactados</summary>
+            <ul>
+              {% for entries in preview.price_conflicts %}
+                <li>
+                  <strong>{{ entries.0.product }}</strong>
+                  {% for entry in entries %}
+                    <span>· #{{ entry.client_id }}: ${{ entry.price|floatformat:2 }}{% if forloop.first %} (vigente después de la fusión){% endif %}</span>
+                  {% endfor %}
+                </li>
+              {% endfor %}
+            </ul>
+          </details>
+        {% endif %}
+      </div>
+    {% endif %}
+    {% if preview.pending_messages %}
+      <p class="card warning">Hay envíos de WhatsApp pendientes o en curso. La fusión estará disponible cuando terminen.</p>
+    {% else %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="preview" value="{{ preview_token }}">
+        <label class="confirm"><input type="checkbox" name="confirmed" value="yes" required> Confirmo que estas fichas son del mismo cliente.</label>
+        {% if preview.matching_orders %}
+          <label class="confirm"><input type="checkbox" name="reviewed_order_matches" value="yes" required> Revisé los pedidos que coinciden y confirmo que son compras distintas.</label>
+        {% endif %}
+        <div class="actions">
+          <button class="button merge" type="submit" name="action" value="merge">Fusionar en #{{ preview.target.pk }}</button>
+        </div>
+      </form>
+    {% endif %}
+    <form method="post" class="actions">
+      {% csrf_token %}
+      <input type="hidden" name="preview" value="{{ preview_token }}">
+      <button class="button" type="submit" name="action" value="dismiss">Descartar sugerencia</button>
+    </form>
+  </section>
+{% endblock %}

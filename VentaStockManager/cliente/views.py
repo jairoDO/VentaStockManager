@@ -107,9 +107,13 @@ def extracto_cliente(request, cliente_id):
     from venta.models import Venta
 
     cliente = get_object_or_404(
-        Cliente.objects.select_related('cuenta'),
+        Cliente.all_objects.select_related('cuenta'),
         pk=cliente_id,
     )
+    if cliente.merged_into_id:
+        url = reverse('cliente_extracto', args=(cliente.merged_into_id,))
+        query = request.GET.urlencode()
+        return redirect(f'{url}?{query}' if query else url)
 
     try:
         dias = int(request.GET.get('dias') or '365')

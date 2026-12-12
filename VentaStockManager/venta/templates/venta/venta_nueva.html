@@ -738,7 +738,7 @@
        class="fixed inset-0 z-50 flex items-center justify-center p-4">
     <div class="absolute inset-0 bg-slate-900/50"
          @click="cerrarModalNuevoCliente()"></div>
-    <div class="relative bg-white rounded-lg shadow-2xl max-w-md w-full overflow-hidden"
+    <div class="relative bg-white rounded-lg shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto"
          @keydown.escape.window="cerrarModalNuevoCliente()">
       <div class="px-5 py-4 border-b bg-emerald-50 border-emerald-200">
         <h3 class="text-lg font-semibold text-emerald-900">+ Nuevo cliente</h3>
@@ -746,7 +746,7 @@
           Solo nombre es obligatorio. Los demás campos los podés cargar después.
         </p>
       </div>
-      <div class="px-5 py-4 space-y-3">
+      <div class="px-5 py-4 space-y-3" @input="modalNuevoCliente.duplicados = []">
         <div>
           <label class="block text-sm font-medium text-slate-700 mb-1">
             Nombre <span class="text-red-500">*</span>
@@ -780,6 +780,22 @@
         <div x-show="modalNuevoCliente.error" x-cloak
              class="text-sm text-red-700 bg-red-50 border border-red-200 rounded p-2"
              x-text="modalNuevoCliente.error"></div>
+        <section x-show="modalNuevoCliente.duplicados.length" x-cloak
+                 class="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+                 aria-label="Posibles duplicados">
+          <p class="font-semibold" role="status">Revisá estas coincidencias antes de crear la ficha.</p>
+          <template x-for="match in modalNuevoCliente.duplicados" :key="match.id">
+            <div class="mt-2 border-t border-amber-200 pt-2">
+              <p class="font-medium" x-text="match.nombre"></p>
+              <p x-text="[match.direccion_principal?.direccion_texto || match.direccion, match.telefono].filter(Boolean).join(' · ')"></p>
+              <p class="text-xs" x-text="match.motivos.join(' · ')"></p>
+              <button type="button" class="mt-1 min-h-10 underline"
+                      @click="seleccionarCliente(match); cerrarModalNuevoCliente()">
+                Usar esta ficha
+              </button>
+            </div>
+          </template>
+        </section>
       </div>
       <div class="px-5 py-3 bg-slate-50 border-t flex justify-end gap-2">
         <button type="button" @click="cerrarModalNuevoCliente()"
@@ -788,12 +804,19 @@
           Cancelar
         </button>
         <button type="button" @click="guardarNuevoCliente()"
+                x-show="!modalNuevoCliente.duplicados.length"
                 :disabled="modalNuevoCliente.guardando || !modalNuevoCliente.nombre.trim()"
                 class="px-5 py-2 text-sm font-medium text-white rounded shadow-sm
                        bg-emerald-600 hover:bg-emerald-700
                        disabled:bg-slate-300 disabled:cursor-not-allowed">
           <span x-show="!modalNuevoCliente.guardando">Crear y seleccionar</span>
           <span x-show="modalNuevoCliente.guardando" x-cloak>Creando…</span>
+        </button>
+        <button type="button" @click="guardarNuevoCliente(true)"
+                x-show="modalNuevoCliente.duplicados.length" x-cloak
+                :disabled="modalNuevoCliente.guardando"
+                class="rounded bg-amber-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+          Crear una ficha distinta
         </button>
       </div>
     </div>
@@ -1011,6 +1034,7 @@
         telefono: '',
         direccion: '',
         error: '',
+        duplicados: [],
       },
       modalDireccion: {
         abierto: false,
@@ -1322,15 +1346,16 @@
         const queryActual = (this.cliente.query || '').trim();
         this.modalNuevoCliente = {
           abierto: true, guardando: false,
-          nombre: queryActual, apellido: '',
+          nombre: queryActual, apellido: '', duplicados: [],
           telefono: '', direccion: '', error: '',
         };
       },
       cerrarModalNuevoCliente() {
         this.modalNuevoCliente.abierto = false;
       },
-      async guardarNuevoCliente() {
+      async guardarNuevoCliente(confirmarDistinto = false) {
         const m = this.modalNuevoCliente;
+        if (m.guardando || (m.duplicados.length && !confirmarDistinto)) return;
         m.error = '';
         if (!m.nombre.trim()) {
           m.error = 'El nombre es obligatorio.';
@@ -1346,9 +1371,15 @@
             body: JSON.stringify({
               nombre: m.nombre, apellido: m.apellido,
               telefono: m.telefono, direccion: m.direccion,
+              confirmar_cliente_distinto: confirmarDistinto,
             }),
           });
           const data = await r.json();
+          if (r.status === 409 && Array.isArray(data.duplicados)) {
+            m.duplicados = data.duplicados;
+            m.guardando = false;
+            return;
+          }
           if (!r.ok || !data.ok) {
             m.error = data.error || `Error del servidor (HTTP ${r.status})`;
             m.guardando = false;
@@ -1357,13 +1388,6 @@
           // Cerrar modal + seleccionar al cliente recién creado.
           this.cerrarModalNuevoCliente();
           this.seleccionarCliente(data.cliente);
-          if (data.duplicado_warning) {
-            this.abrirModal({
-              tipo: 'warning', titulo: 'Cliente con nombre similar ya existe',
-              mensaje: data.duplicado_warning,
-              okLabel: 'Entendido',
-            });
-          }
         } catch (e) {
           m.error = 'Error de red: ' + (e.message || e);
           m.guardando = false;

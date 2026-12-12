@@ -9,10 +9,14 @@ from .views import (
     review_new_client,
 )
 from .views_movimientos import registrar_movimiento, crear_cuenta_cliente
+from .views_duplicates import client_duplicates, client_duplicate_review, client_merge_undo
 from .views_cartera import gestionar_cartera_clientes
 from .views_rutas import gestionar_rutas_semanales
 
 urlpatterns = [
+    path('duplicados/', client_duplicates, name='cliente_duplicates'),
+    path('duplicados/revisar/', client_duplicate_review, name='cliente_duplicate_review'),
+    path('duplicados/fusiones/<int:operation_id>/deshacer/', client_merge_undo, name='cliente_merge_undo'),
     path('cartera/', gestionar_cartera_clientes, name='cliente_cartera'),
     path('rutas-semanales/', gestionar_rutas_semanales, name='cliente_rutas_semanales'),
     path('nuevos/', clientes_nuevos, name='cliente_clientes_nuevos'),

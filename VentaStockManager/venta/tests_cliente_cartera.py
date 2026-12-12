@@ -182,6 +182,24 @@ class CarteraClienteTests(TestCase):
         self.assertEqual(cliente.vendedor_sugerido, self.otro)
         self.assertFalse(cliente.asignacion_vendedor_confirmada)
 
+    def test_nueva_venta_sugiere_ficha_existente_antes_de_crear_duplicado(self):
+        payload = {'nombre': 'Máira', 'apellido': 'Osvaldo'}
+        def create_from_sale():
+            request = self.factory.post(
+                '/venta/api/clientes/crear/', data=json.dumps(payload),
+                content_type='application/json',
+            )
+            request.user = self.user_osvaldo
+            return api_cliente_crear(request)
+
+        response = create_from_sale()
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(json.loads(response.content)['duplicados'][0]['id'], self.cliente_osvaldo.pk)
+        self.assertEqual(Cliente.objects.count(), 2)
+        payload['confirmar_cliente_distinto'] = True
+        self.assertEqual(create_from_sale().status_code, 200)
+        self.assertEqual(Cliente.objects.count(), 3)
+
     def test_pantalla_masiva_filtra_y_confirma_sugerencias(self):
         self.cliente_osvaldo.vendedor_asignado = None
         self.cliente_osvaldo.vendedor_sugerido = self.osvaldo

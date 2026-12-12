@@ -285,6 +285,15 @@ class ClienteAdmin(StaffFullAccessAdminMixin, admin.ModelAdmin):
     ]
     inlines = (DireccionClienteInline, HorarioAtencionClienteInline)
 
+    def change_view(self, request, object_id, form_url='', extra_context=None):
+        if request.method == 'GET' and object_id.isdecimal() and self.has_view_permission(request):
+            target_id = Cliente.all_objects.filter(pk=object_id).values_list(
+                'merged_into_id', flat=True,
+            ).first()
+            if target_id:
+                return HttpResponseRedirect(reverse('admin:cliente_cliente_change', args=(target_id,)))
+        return super().change_view(request, object_id, form_url, extra_context)
+
     def get_queryset(self, request):
         """
         Annotate del saldo con UN solo query (Subquery + Coalesce) en
@@ -666,6 +675,7 @@ class CuentaClienteAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
         """
         return (
             super().get_queryset(request)
+            .filter(cliente__merged_into__isnull=True)
             .select_related('cliente')
             .annotate(
                 saldo_anotado=Coalesce(
@@ -944,6 +954,9 @@ class PrecioClienteAdmin(SuperuserOnlyAdminMixin, admin.ModelAdmin):
     raw_id_fields = ('cliente', 'articulo')
     autocomplete_fields = ('cliente',)
     ordering = ('-updated_at',)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(cliente__merged_into__isnull=True)
 
     def cliente_nombre(self, obj):
         return obj.cliente.nombre_completo()

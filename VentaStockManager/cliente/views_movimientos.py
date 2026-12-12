@@ -41,6 +41,7 @@ from venta.models import Venta
 
 @staff_member_required
 @require_http_methods(["GET", "POST"])
+@transaction.atomic
 def registrar_movimiento(request: HttpRequest, cliente_id: int) -> HttpResponse:
     """
     Pantalla custom de "Registrar pago / deuda". Diseñada para evitar
@@ -52,7 +53,7 @@ def registrar_movimiento(request: HttpRequest, cliente_id: int) -> HttpResponse:
 
     El operador siempre ingresa positivo — el signo lo aplica la view.
     """
-    cliente = get_object_or_404(Cliente, pk=cliente_id)
+    cliente = get_object_or_404(Cliente.objects.select_for_update(), pk=cliente_id)
     # Auto-crear cuenta si no existe (defensivo, igual que en venta nueva).
     cuenta, _ = CuentaCliente.objects.get_or_create(cliente=cliente)
 
@@ -335,8 +336,8 @@ def crear_cuenta_cliente(request: HttpRequest, cliente_id: int) -> HttpResponse:
     from venta.utils import total_venta as calcular_total_venta
     from decimal import Decimal
 
-    cliente = get_object_or_404(Cliente, pk=cliente_id)
     with transaction.atomic():
+        cliente = get_object_or_404(Cliente.objects.select_for_update(), pk=cliente_id)
         cuenta, created = CuentaCliente.objects.get_or_create(cliente=cliente)
         ventas_arrastradas = 0
         deuda_arrastrada = Decimal('0')

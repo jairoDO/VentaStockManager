@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Posibles duplicados{% endblock %} | Administración</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; background: #f5f7f8; color: #213238; font: 15px/1.5 system-ui, sans-serif; }
+    main { max-width: 1040px; margin: auto; padding: 24px 20px 40px; }
+    h1, h2, h3 { line-height: 1.2; margin: 0 0 8px; }
+    h1 { font-size: clamp(28px, 4vw, 36px); }
+    h2 { font-size: 20px; }
+    p { margin: 0 0 12px; }
+    a { color: #155d96; }
+    .back { display: inline-block; margin-bottom: 16px; font-weight: 600; }
+    .subtle { color: #455a64; }
+    .card { background: #fff; border: 1px solid #d7e0e4; border-radius: 12px; padding: 18px; margin: 12px 0; }
+    .row, .actions, .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .row { justify-content: space-between; align-items: start; }
+    .actions { margin: 14px 0 0; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); gap: 12px; }
+    .cards .card { margin: 0; }
+    .destination { border-color: #70bda1; background: #f2fcf7; }
+    .badge { display: inline-block; padding: 4px 8px; border-radius: 6px; background: #e6eff7; color: #184c73; font-size: 13px; font-weight: 650; }
+    .badge.strong { background: #dcf4e8; color: #13573e; }
+    .warning { background: #fff5dc; border-color: #e5c477; color: #684400; }
+    .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 14px; font: inherit; font-weight: 650; text-decoration: none; background: #fff; color: #184c73; border: 1px solid #829ba8; border-radius: 7px; cursor: pointer; }
+    .button.primary { background: #155d96; border-color: #155d96; color: #fff; }
+    .button.merge { background: #166044; border-color: #166044; color: #fff; }
+    a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid #559cda; outline-offset: 3px; }
+    ul { padding-left: 22px; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 12px 0 0; }
+    dt { color: #455a64; }
+    dd { margin: 0; overflow-wrap: anywhere; }
+    .identity { margin: 10px 0 0; }
+    .confirm { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; }
+    .confirm + .confirm { margin-top: 8px; }
+    .confirm input { width: 18px; height: 18px; flex: none; }
+    .order-comparison { margin-top: 16px; }
+    .order-comparison article { color: #213238; }
+    .pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 18px 0; }
+  </style>
+</head>
+<body>
+<main>
+  {% if messages %}
+    {% for message in messages %}<p class="card" role="status">{{ message }}</p>{% endfor %}
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

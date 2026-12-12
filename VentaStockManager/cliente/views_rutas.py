@@ -95,7 +95,7 @@ def gestionar_rutas_semanales(request):
     estadisticas = estadisticas_visitas()
     cantidades = {
         (fila['vendedor_id'], fila['dia_semana']): fila['total']
-        for fila in RutaSemanalCliente.objects.values(
+        for fila in RutaSemanalCliente.objects.filter(cliente__merged_into__isnull=True).values(
             'vendedor_id', 'dia_semana',
         ).annotate(total=Count('id'))
     }

@@ -1,0 +1,24 @@
+{% extends 'cliente/duplicates_base.html' %}
+
+{% block title %}Deshacer fusión{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'cliente_duplicates' %}">← Volver a posibles duplicados</a>
+  <h1>Deshacer fusión</h1>
+  <section class="card">
+    <h2>Fusión en la ficha #{{ operation.client_ids.0 }}</h2>
+    <p>Los registros que se trasladaron volverán a sus fichas de origen. Los borradores de esta fusión volverán a quedar activos.</p>
+    {% if undo_error and undo_error != undo_problem %}
+      <p class="card warning" role="alert">{{ undo_error }}</p>
+    {% endif %}
+    {% if undo_problem %}
+      <p class="card warning" role="alert">{{ undo_problem }}</p>
+    {% else %}
+      <p>Fichas que se reactivarán: {% for pk in operation.client_ids|slice:"1:" %}#{{ pk }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+      <form method="post">
+        {% csrf_token %}
+        <label class="confirm"><input type="checkbox" name="confirmed" value="yes" required> Confirmo que quiero volver a separar estas fichas.</label>
+        <div class="actions"><button class="button primary" type="submit">Confirmar y deshacer</button></div>
+      </form>
+    {% endif %}
+  </section>
+{% endblock %}

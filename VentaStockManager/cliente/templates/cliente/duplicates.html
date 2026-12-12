@@ -1,0 +1,90 @@
+{% extends 'cliente/duplicates_base.html' %}
+
+{% block content %}
+  <a class="back" href="{% url 'admin:cliente_cliente_changelist' %}">← Volver a clientes</a>
+  <h1>Posibles duplicados</h1>
+  <p class="subtle">Revisá las coincidencias antes de reunir fichas. En la vista previa podés elegir cuál conservar.</p>
+  <nav class="actions" aria-label="Tipo de coincidencia">
+    <a class="button {% if not include_possible %}primary{% endif %}" href="{% url 'cliente_duplicates' %}"
+       {% if not include_possible %}aria-current="page"{% endif %}>Coincidencias fuertes</a>
+    <a class="button {% if include_possible %}primary{% endif %}" href="?confidence=all"
+       {% if include_possible %}aria-current="page"{% endif %}>Todas las coincidencias</a>
+  </nav>
+
+  <p class="subtle" style="margin-top:16px;">{{ page.paginator.count }} grupo{{ page.paginator.count|pluralize }} para revisar.</p>
+  {% for group in page %}
+    <article class="card">
+      <div class="row">
+        <div>
+          <h2>{{ group.clients.0.nombre_completo }}</h2>
+          <div class="tags">
+            {% for reason in group.reasons %}
+              <span class="badge {% if group.strong %}strong{% endif %}">{{ reason }}</span>
+            {% endfor %}
+          </div>
+        </div>
+        {% if group.token %}
+          <a class="button" href="{% url 'cliente_duplicate_review' %}?candidate={{ group.token|urlencode }}"
+             aria-label="Revisar duplicados de {{ group.clients.0.nombre_completo }}">Revisar grupo</a>
+        {% endif %}
+      </div>
+      <ul class="identity">
+        <li><strong>Ficha sugerida:</strong> #{{ group.clients.0.pk }} · {{ group.clients.0.nombre_completo }}</li>
+        {% for client in group.clients|slice:"1:6" %}
+          <li>#{{ client.pk }} · {{ client.nombre_completo }}</li>
+        {% endfor %}
+        {% if group.clients|length > 6 %}<li>{{ group.clients|length }} fichas en total.</li>{% endif %}
+      </ul>
+      {% if not group.token %}<p class="subtle">Grupo demasiado amplio. Verificá el dato compartido en las fichas antes de fusionar.</p>{% endif %}
+    </article>
+  {% empty %}
+    <p class="card">No quedan coincidencias en este filtro.</p>
+  {% endfor %}
+
+  {% if page.has_other_pages %}
+    <nav class="pagination" aria-label="Páginas de posibles duplicados">
+      {% if page.has_previous %}
+        <a class="button" href="?page={{ page.previous_page_number }}{% if include_possible %}&amp;confidence=all{% endif %}">Anterior</a>
+      {% endif %}
+      <span>Página {{ page.number }} de {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}
+        <a class="button" href="?page={{ page.next_page_number }}{% if include_possible %}&amp;confidence=all{% endif %}">Siguiente</a>
+      {% endif %}
+    </nav>
+  {% endif %}
+
+  {% if history_page.paginator.count %}
+    <section class="card" id="historial-fusiones" aria-label="Historial de fusiones">
+      <h2>Historial de fusiones</h2>
+      {% for operation in history_page %}
+        <article class="card row">
+          <div>
+            <strong>Ficha elegida #{{ operation.client_ids.0 }}{% if operation.target %} · {{ operation.target.nombre_completo }}{% endif %}</strong>
+            <p class="subtle">Fichas reunidas: {% for pk in operation.client_ids|slice:"1:" %}#{{ pk }}{% if not forloop.last %}, {% endif %}{% endfor %} · {{ operation.created_at|date:"d/m/Y H:i" }} · {{ operation.created_by|default:"Sistema" }}</p>
+          </div>
+          {% if operation.undone_at %}
+            <span class="badge">Deshecha el {{ operation.undone_at|date:"d/m/Y H:i" }}</span>
+          {% else %}
+            <div class="actions">
+              {% if operation.target %}
+                <a href="{% url 'cliente_extracto' operation.target_id %}#ventas">Ver pedidos y PDF de la ficha fusionada</a>
+              {% endif %}
+              <a class="button" href="{% url 'cliente_merge_undo' operation.pk %}">Deshacer fusión</a>
+            </div>
+          {% endif %}
+        </article>
+      {% endfor %}
+      {% if history_page.has_other_pages %}
+        <nav class="pagination" aria-label="Páginas del historial de fusiones">
+          {% if history_page.has_previous %}
+            <a class="button" href="?history_page={{ history_page.previous_page_number }}{% if include_possible %}&amp;confidence=all{% endif %}#historial-fusiones">Anterior</a>
+          {% endif %}
+          <span>Página {{ history_page.number }} de {{ history_page.paginator.num_pages }}</span>
+          {% if history_page.has_next %}
+            <a class="button" href="?history_page={{ history_page.next_page_number }}{% if include_possible %}&amp;confidence=all{% endif %}#historial-fusiones">Siguiente</a>
+          {% endif %}
+        </nav>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

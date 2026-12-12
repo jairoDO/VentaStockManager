@@ -18,6 +18,11 @@ def latest_sale_seller_username(client_field):
     return Subquery(latest_sale.values('vendedor__usuario__username')[:1])
 
 
+class ActiveClientManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(merged_into__isnull=True)
+
+
 class Cliente(models.Model):
     """
     A model representing a client.
@@ -56,6 +61,20 @@ class Cliente(models.Model):
     )
     direccion = models.CharField(max_length=50, default='direccion', blank=True, null=True)
     codigo_interno = models.CharField(max_length=50, default='no-codigo', blank=True, null=True)
+
+    merged_into = models.ForeignKey(
+        'self', null=True, blank=True, editable=False, on_delete=models.PROTECT,
+        related_name='merged_clients',
+    )
+    merged_at = models.DateTimeField(null=True, blank=True, editable=False)
+    merged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, editable=False,
+        on_delete=models.SET_NULL, related_name='+',
+    )
+    merge_details = models.JSONField(default=dict, blank=True, editable=False)
+
+    objects = ActiveClientManager()
+    all_objects = models.Manager()
 
     creado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -206,6 +225,7 @@ class Cliente(models.Model):
         """
         verbose_name = "cliente"
         verbose_name_plural = "clientes"
+        base_manager_name = 'all_objects'
 
         # def get_latest_by(self):
         #     pass
@@ -238,6 +258,29 @@ class Cliente(models.Model):
         except CuentaCliente.DoesNotExist:
             return Decimal('0')
         return cuenta.saldo
+
+
+class ClientDuplicateDismissal(models.Model):
+    signature = models.CharField(max_length=64, unique=True)
+    dismissed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    dismissed_at = models.DateTimeField(auto_now_add=True)
+
+
+class ClientMergeOperation(models.Model):
+    target = models.ForeignKey(Cliente, null=True, on_delete=models.SET_NULL, related_name='merge_operations')
+    client_ids = models.JSONField()
+    journal = models.JSONField()
+    result_fingerprint = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    undone_at = models.DateTimeField(null=True, blank=True)
+    undone_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+    )
 
 
 class CarteraCliente(Cliente):

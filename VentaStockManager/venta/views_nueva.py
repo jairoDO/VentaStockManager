@@ -39,6 +39,7 @@ from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_GET, require_POST
 
 from articulo.models import Articulo
+from cliente.duplicates import matching_existing_clients
 from cliente.models import (
     Cliente,
     CuentaCliente,
@@ -579,14 +580,6 @@ def api_cliente_crear(request):
             {'ok': False, 'error': 'El nombre es obligatorio.'}, status=400,
         )
 
-    # Detección suave de duplicado por nombre+apellido exactos: avisamos
-    # pero NO bloqueamos — el operador puede tener dos clientes que
-    # se llamen igual (la dirección/telefono los distingue).
-    duplicados = Cliente.objects.filter(nombre__iexact=nombre)
-    if apellido:
-        duplicados = duplicados.filter(apellido__iexact=apellido)
-    duplicado_existente = duplicados.first()
-
     vendedor_id = _vendedor_for_user(request.user)
     if not vendedor_id:
         return JsonResponse(
@@ -599,6 +592,28 @@ def api_cliente_crear(request):
             },
             status=400,
         )
+
+    if payload.get('confirmar_cliente_distinto') is not True:
+        matches = matching_existing_clients(
+            nombre, apellido, telefono, direccion,
+            queryset=_clientes_de_la_cartera(request.user),
+        )
+        if matches:
+            return JsonResponse({
+                'ok': False,
+                'duplicados': [
+                    {
+                        'id': match.pk,
+                        'nombre': match.nombre_completo(),
+                        'direccion': match.direccion or '',
+                        'telefono': match.telefono or '',
+                        'saldo': str(match.saldo),
+                        'direccion_principal': _direccion_to_dict(_direccion_principal(match)),
+                        'motivos': reasons,
+                    }
+                    for match, reasons in matches[:5]
+                ],
+            }, status=409)
 
     cliente = Cliente(
         nombre=nombre,
@@ -632,11 +647,6 @@ def api_cliente_crear(request):
             'saldo': '0',
             'direccion_principal': _direccion_to_dict(direccion_obj),
         },
-        'duplicado_warning': (
-            f'Ya existía un cliente "{duplicado_existente.nombre_completo()}" '
-            f'(id={duplicado_existente.id}). Creé el nuevo igual — revisá '
-            f'si querés mergearlos después.'
-        ) if duplicado_existente else None,
     })
 
 
@@ -1274,6 +1284,12 @@ def api_venta_guardar(request):
     # consistentes incluso si algo explota en el medio.
     try:
         with transaction.atomic():
+            cliente = Cliente.objects.select_for_update().filter(pk=cliente.pk).first()
+            if cliente is None:
+                return JsonResponse({
+                    'ok': False,
+                    'errores': ['La ficha del cliente fue fusionada. Volvé a buscar al cliente.'],
+                }, status=409)
             if venta_id:
                 venta = (
                     Venta.objects

@@ -60,13 +60,13 @@ es una vista de consulta rápida, no un formulario.
     </div>
 
     {# ---- Ventas ---- #}
-    <section class="mb-6">
+    <section class="mb-6" id="ventas">
       <h2 class="text-lg font-semibold mb-2">
         Ventas
         <span class="text-sm text-slate-500 font-normal">({{ ventas|length }})</span>
       </h2>
       {% if ventas %}
-        <div class="bg-white border border-slate-200 rounded overflow-hidden">
+        <div class="bg-white border border-slate-200 rounded overflow-x-auto">
           <table class="w-full text-sm">
             <thead class="bg-slate-100 text-left text-xs uppercase text-slate-600">
               <tr>
@@ -76,7 +76,7 @@ es una vista de consulta rápida, no un formulario.
                 <th class="px-3 py-2">Pedido</th>
                 <th class="px-3 py-2 text-right">Items</th>
                 <th class="px-3 py-2 text-right">Total</th>
-                <th class="px-3 py-2"></th>
+                <th class="px-3 py-2">Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -85,8 +85,10 @@ es una vista de consulta rápida, no un formulario.
                   <td class="px-3 py-2">{{ v.fecha_compra|date:"d/m/Y" }}</td>
                   <td class="px-3 py-2">{{ v.fecha_entrega|date:"d/m/Y" }}</td>
                   <td class="px-3 py-2">{{ v.vendedor|default:"-" }}</td>
-                  <td class="px-3 py-2">
+                  <td class="px-3 py-2 whitespace-nowrap">
                     {% if v.pedido %}
+                      <a href="{% url 'admin:venta_pedido_change' v.pedido.pk %}"
+                         class="text-blue-600 hover:underline font-medium">Pedido #{{ v.pedido.pk }}</a>
                       <span class="text-xs px-2 py-0.5 rounded bg-slate-100">
                         {{ v.pedido.get_estado_display }}
                       </span>
@@ -97,9 +99,14 @@ es una vista de consulta rápida, no un formulario.
                   </td>
                   <td class="px-3 py-2 text-right">{{ v.ventas.count }}</td>
                   <td class="px-3 py-2 text-right font-mono">${{ v.precio_total|floatformat:2 }}</td>
-                  <td class="px-3 py-2 text-right">
-                    <a href="/venta/{{ v.id }}/editar/"
-                       class="text-blue-600 hover:underline text-xs">ver</a>
+                  <td class="px-3 py-2 whitespace-nowrap">
+                    <a href="{% url 'venta_editar' v.pk %}"
+                       class="text-blue-600 hover:underline text-xs">Ver venta #{{ v.pk }}</a>
+                    {% if v.pedido %}
+                      <a href="{% url 'generar_pdf_pedido' v.pedido.pk %}"
+                         class="ml-2 text-blue-600 hover:underline text-xs"
+                         aria-label="Descargar comprobante PDF del pedido #{{ v.pedido.pk }}">Descargar PDF</a>
+                    {% endif %}
                   </td>
                 </tr>
               {% endfor %}
