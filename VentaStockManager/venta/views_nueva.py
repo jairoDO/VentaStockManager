@@ -48,7 +48,7 @@ from cliente.models import (
     MovimientoCuenta,
     PrecioCliente,
 )
-from vendedor.models import Vendedor
+from vendedor.models import Vendedor, WAREHOUSE_USERNAME
 from venta.models import AlertaStock, ArticuloVenta, Pedido, Venta
 
 
@@ -172,7 +172,7 @@ def _puede_facturar_cualquier_cliente(user):
     """Permiso operativo especial del usuario del mostrador/galpón."""
     if not user or not user.is_authenticated:
         return False
-    return (user.username or '').strip().lower() == 'galpon'
+    return (user.username or '').strip().lower() == WAREHOUSE_USERNAME
 
 
 def _clientes_de_la_cartera(user, queryset=None):

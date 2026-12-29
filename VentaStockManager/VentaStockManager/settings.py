@@ -38,6 +38,7 @@ SECRET_KEY = env.str(
     default="django-insecure-dev-only-key-DO-NOT-USE-IN-PRODUCTION",
 )
 DEBUG = env.bool("DEBUG", default=False)
+ADMIN_USERNAME = os.environ.get("ADMIN_USERNAME", "admin").strip() or "admin"
 ALLOWED_HOSTS = env.list(
     "ALLOWED_HOSTS",
     default=["localhost", "127.0.0.1", "0.0.0.0"],

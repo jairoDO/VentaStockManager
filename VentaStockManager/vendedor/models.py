@@ -2,6 +2,8 @@ from django.db import models
 from django.contrib.auth.models import User
 import re
 
+WAREHOUSE_USERNAME = 'galpon'
+
 def validar_cuil(cuil):
     """
     Validar un CUIL Argentino.

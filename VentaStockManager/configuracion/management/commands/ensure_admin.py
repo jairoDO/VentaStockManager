@@ -28,6 +28,7 @@ Cómo correrlo a mano (local):
 """
 import os
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 
@@ -46,7 +47,7 @@ class Command(BaseCommand):
             )
             return
 
-        username = os.environ.get("ADMIN_USERNAME", "admin").strip() or "admin"
+        username = settings.ADMIN_USERNAME
         email = os.environ.get("ADMIN_EMAIL", "admin@localhost").strip() or "admin@localhost"
 
         User = get_user_model()

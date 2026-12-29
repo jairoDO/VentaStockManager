@@ -4,7 +4,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
 from articulo.models import Articulo
@@ -1045,11 +1045,11 @@ class RepartoFlujoTests(TestCase):
         form = self.client.get(url).context['form']
         self.assertEqual(form.initial['first_name'], self.vendedor.nombre)
         self.assertEqual(form.initial['last_name'], self.vendedor.apellido)
-        self.assertNotIn('username', form.fields)
+        self.assertIn('username', form.fields)
         self.assertNotIn('password', form.fields)
         data = {
             'first_name': 'María', 'last_name': 'Pérez', 'email': 'maria@example.org',
-            'seller_phone': '3515550101', 'username': 'another', 'is_superuser': '1',
+            'seller_phone': '3515550101', 'is_superuser': '1',
             'is_active': '0', 'password': 'new-password',
         }
         response = self.client.post(url, data, follow=True)
@@ -1064,6 +1064,104 @@ class RepartoFlujoTests(TestCase):
         self.assertFalse(user.is_superuser)
         self.assertEqual(self.vendedor.fullname(), 'María Pérez')
         self.assertEqual(self.vendedor.telefono, '3515550101')
+
+    def test_admin_can_change_access_username_and_keeps_password_and_history(self):
+        sale = self._crear_venta()
+        order = sale.pedido
+        self.client.force_login(self.admin)
+        url = reverse('edit_user_details', args=[self.usuario_vendedor.pk])
+        form = self.client.get(url).context['form']
+        self.assertEqual(form.initial['username'], 'vendedor_reparto')
+        data = {key: ('' if value is None else value) for key, value in form.initial.items()}
+        data['username'] = 'abril'
+
+        response = self.client.post(url, data, follow=True)
+
+        self.assertContains(response, 'Usuario de acceso actualizado de vendedor_reparto a abril.')
+        self.usuario_vendedor.refresh_from_db()
+        self.assertEqual(self.usuario_vendedor.username, 'abril')
+        self.assertTrue(self.usuario_vendedor.check_password('x'))
+        self.assertTrue(self.usuario_vendedor.is_staff)
+        sale.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(sale.vendedor.usuario_id, self.usuario_vendedor.pk)
+        self.assertEqual(order.venta.vendedor.usuario.username, 'abril')
+        self.assertEqual(str(self.vendedor), 'abril')
+        self.client.logout()
+        self.assertFalse(self.client.login(username='vendedor_reparto', password='x'))
+        self.assertTrue(self.client.login(username='abril', password='x'))
+
+    def test_username_change_rejects_duplicates_reserved_and_empty(self):
+        self.client.force_login(self.admin)
+        url = reverse('edit_user_details', args=[self.usuario_vendedor.pk])
+        form = self.client.get(url).context['form']
+        data = {key: ('' if value is None else value) for key, value in form.initial.items()}
+
+        duplicate = self.client.post(url, {**data, 'username': 'REPARTIDOR_UNO'})
+        self.assertIn('username', duplicate.context['form'].errors)
+        self.assertContains(duplicate, 'Ese usuario de acceso ya existe. Elegí otro.')
+
+        reserved = self.client.post(url, {**data, 'username': 'galpon'})
+        self.assertIn('username', reserved.context['form'].errors)
+        self.assertContains(reserved, 'Este usuario está reservado para el sistema.')
+
+        empty = self.client.post(url, {**data, 'username': '   '})
+        self.assertIn('username', empty.context['form'].errors)
+
+        self.usuario_vendedor.refresh_from_db()
+        self.assertEqual(self.usuario_vendedor.username, 'vendedor_reparto')
+
+    @override_settings(ADMIN_USERNAME='admin_reparto')
+    def test_reserved_admin_username_cannot_be_edited(self):
+        self.client.force_login(self.admin)
+        url = reverse('edit_user_details', args=[self.admin.pk])
+        form = self.client.get(url).context['form']
+        self.assertNotIn('username', form.fields)
+        self.assertTrue(form.protected_username)
+
+        response = self.client.post(url, {'username': 'otro_admin'})
+        self.assertRedirects(response, reverse('gestion_usuarios') + f'#user-{self.admin.pk}')
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.username, 'admin_reparto')
+
+    def test_galpon_username_cannot_be_edited(self):
+        galpon = get_user_model().objects.create_user('galpon', password='x', is_staff=True)
+        self.client.force_login(self.admin)
+        url = reverse('edit_user_details', args=[galpon.pk])
+        response = self.client.get(url)
+        self.assertNotIn('username', response.context['form'].fields)
+        self.assertTrue(response.context['form'].protected_username)
+        self.assertContains(response, 'Este usuario está reservado para el sistema.')
+
+        response = self.client.post(url, {'first_name': 'Galpón', 'username': 'otro'})
+        self.assertRedirects(response, reverse('gestion_usuarios') + f'#user-{galpon.pk}')
+        galpon.refresh_from_db()
+        self.assertEqual(galpon.username, 'galpon')
+        self.assertEqual(galpon.first_name, 'Galpón')
+
+    def test_personal_profile_does_not_expose_or_accept_username(self):
+        self.client.force_login(self.usuario_vendedor)
+        url = reverse('my_profile')
+        form = self.client.get(url).context['form']
+        self.assertNotIn('username', form.fields)
+
+        data = {key: ('' if value is None else value) for key, value in form.initial.items()}
+        response = self.client.post(url, {**data, 'username': 'abril'})
+        self.assertRedirects(response, url)
+        self.usuario_vendedor.refresh_from_db()
+        self.assertEqual(self.usuario_vendedor.username, 'vendedor_reparto')
+
+    def test_creating_user_with_reserved_username_is_rejected(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse('crear_usuario'), {
+            'username': 'GALPON',
+            'password': 'clave-segura-123',
+            'nombre': 'No',
+            'apellido': 'Permitido',
+            'tipo': 'vendedor',
+        })
+        self.assertRedirects(response, '/usuarios/?crear=vendedor#crear')
+        self.assertFalse(get_user_model().objects.filter(username__iexact='galpon').exists())
 
     def test_personal_profile_only_edits_the_signed_in_user(self):
         profile = reverse('my_profile')

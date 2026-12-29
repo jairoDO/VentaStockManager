@@ -23,18 +23,19 @@ Auth: requiere `is_superuser`. Vendedores NO ven esta pantalla
 from __future__ import annotations
 
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
-from vendedor.models import Repartidor, UserContact, Vendedor
+from vendedor.models import Repartidor, UserContact, Vendedor, WAREHOUSE_USERNAME
 
 
 def _solo_superuser(u) -> bool:
@@ -42,14 +43,29 @@ def _solo_superuser(u) -> bool:
     return bool(u.is_authenticated and u.is_superuser)
 
 
+def _usernames_reservados() -> set[str]:
+    """Nombres de acceso con significado especial que no se pueden asignar."""
+    return {WAREHOUSE_USERNAME, settings.ADMIN_USERNAME.strip().lower()}
+
+
 class PersonalDetailsForm(forms.Form):
     first_name = forms.CharField(label='Nombre', max_length=150)
     last_name = forms.CharField(label='Apellido', max_length=150, required=False)
     email = forms.EmailField(label='Correo electrónico', max_length=254, required=False)
 
-    def __init__(self, account, *args, **kwargs):
+    def __init__(self, account, *args, managing=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.account = account
+        self.reserved_usernames = _usernames_reservados()
+        self.protected_username = account.username.strip().lower() in self.reserved_usernames
+        if managing and not self.protected_username:
+            self.fields['username'] = forms.CharField(
+                label='Usuario de acceso', max_length=150, required=False,
+                widget=forms.TextInput(attrs={'required': True, 'autocomplete': 'off'}),
+                help_text='Si lo cambiás, la persona deberá ingresar con el nuevo usuario y su contraseña actual.',
+            )
+            self.initial['username'] = account.username
+            self.order_fields(['username'])
         self.seller = getattr(account, 'vendedor', None)
         self.driver = getattr(account, 'repartidor', None)
         first_name, last_name = account.first_name, account.last_name
@@ -82,6 +98,19 @@ class PersonalDetailsForm(forms.Form):
             widget=forms.TextInput(attrs={'type': 'tel', 'autocomplete': 'tel'}),
         )
 
+    def clean_username(self):
+        username = self.cleaned_data['username']
+        if 'username' not in self.data or username == self.account.username:
+            return self.account.username
+        username = User.normalize_username(username)
+        if not username:
+            raise forms.ValidationError('Ingresá un usuario de acceso.')
+        if username.lower() in self.reserved_usernames:
+            raise forms.ValidationError('Este usuario está reservado para el sistema.')
+        if User.objects.exclude(pk=self.account.pk).filter(username__iexact=username).exists():
+            raise forms.ValidationError('Ese usuario de acceso ya existe. Elegí otro.')
+        return User._meta.get_field('username').clean(username, self.account)
+
     def clean(self):
         data = super().clean()
         self.full_name = ' '.join(filter(None, (data.get('first_name'), data.get('last_name'))))
@@ -92,7 +121,7 @@ class PersonalDetailsForm(forms.Form):
     def save(self):
         data = self.cleaned_data
         changed = set(self.changed_data).intersection(self.data)
-        account_fields = changed.intersection({'first_name', 'last_name', 'email'})
+        account_fields = changed.intersection({'first_name', 'last_name', 'email', 'username'})
         if account_fields:
             for field in account_fields:
                 setattr(self.account, field, data[field])
@@ -133,11 +162,22 @@ def edit_profile(request, user_id=None):
         return_url = reverse('gestion_usuarios') + f'#user-{account.pk}'
     else:
         return_url = reverse('admin:index' if account.is_staff else 'reparto_panel')
-    form = PersonalDetailsForm(account, request.POST if request.method == 'POST' else None)
+    form = PersonalDetailsForm(account, request.POST if request.method == 'POST' else None, managing=managing)
     if request.method == 'POST' and form.is_valid():
-        form.save()
-        messages.success(request, f'Se guardaron los datos de {account.username}.')
-        return redirect(return_url if managing else 'my_profile')
+        previous_username = account.username
+        try:
+            with transaction.atomic():
+                form.save()
+        except IntegrityError:
+            if 'username' not in form.changed_data or not User.objects.filter(username=account.username).exists():
+                raise
+            form.add_error('username', 'Ese usuario de acceso ya existe. Elegí otro.')
+        else:
+            if previous_username != account.username:
+                messages.success(request, f'Usuario de acceso actualizado de {previous_username} a {account.username}.')
+            else:
+                messages.success(request, f'Se guardaron los datos de {account.username}.')
+            return redirect(return_url if managing else 'my_profile')
     return render(request, 'cliente/edit_profile.html', {
         'form': form, 'account': account, 'managing': managing, 'return_url': return_url,
     })
@@ -253,6 +293,8 @@ def crear_usuario(request: HttpRequest) -> HttpResponse:
         errors.append('El teléfono puede tener hasta 50 caracteres.')
     if username and User.objects.filter(username=username).exists():
         errors.append(f'Ya existe un usuario con el nombre "{username}".')
+    if username and username.lower() in _usernames_reservados():
+        errors.append('Este usuario está reservado para el sistema. Elegí otro.')
 
     if errors:
         for e in errors:

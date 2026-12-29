@@ -17,6 +17,7 @@
     input[aria-invalid="true"] { border-color: #b91c1c; }
     :focus-visible { outline: 3px solid #60a5fa; outline-offset: 3px; }
     .errorlist { color: #991b1b; margin: 6px 0 0; padding-left: 20px; font-size: 14px; }
+    .help { display: block; color: #475569; font-size: 14px; margin-top: 6px; }
     .notice { color: #15583e; background: #e5f7ed; padding: 12px; border-radius: 7px; }
     .actions { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-top: 24px; }
     button { border: 0; border-radius: 7px; background: #155d96; color: white; padding: 12px 18px; font: inherit; font-weight: 600; cursor: pointer; }
@@ -28,12 +29,17 @@
     <form method="post">
       {% csrf_token %}
       <h1>{% if managing %}Editar datos{% else %}Mi perfil{% endif %}</h1>
-      <p>Usuario de acceso <strong>{{ account.username }}</strong></p>
+      {% if not form.username %}
+        <p>Usuario de acceso <strong>{{ account.username }}</strong>
+          {% if managing and form.protected_username %}<span class="help">Este usuario está reservado para el sistema.</span>{% endif %}
+        </p>
+      {% endif %}
       {% for message in messages %}<p role="status" class="notice">{{ message }}</p>{% endfor %}
       {{ form.non_field_errors }}
       {% for field in form %}
         {{ field.label_tag }}
         {{ field }}
+        {% if field.help_text %}<span class="help">{{ field.help_text }}</span>{% endif %}
         {{ field.errors }}
       {% endfor %}
       <div class="actions">
