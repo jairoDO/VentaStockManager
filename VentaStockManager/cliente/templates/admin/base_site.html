@@ -26,6 +26,13 @@ el link al final.
     <link rel="stylesheet" type="text/css" href="/static/admin/css/refresh.css">
 {% endblock %}
 
+{% block userlinks %}
+    {% if user.is_active and user.is_staff %}
+        <a href="{% url 'my_profile' %}" target="_self">Mi perfil</a>
+    {% endif %}
+    {{ block.super }}
+{% endblock %}
+
 {% block usertools %}
     {% comment %}
     Atajos siempre visibles arriba a la derecha del admin. La idea:

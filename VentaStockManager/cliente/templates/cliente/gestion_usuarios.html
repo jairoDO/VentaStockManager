@@ -172,9 +172,9 @@ con acciones inline (cambiar tipo, resetear password, desactivar).
       </div>
       <div>
         <label for="id_telefono" class="block font-semibold text-slate-800 mb-1">
-          Teléfono <span class="text-xs font-normal text-slate-500">(útil para el bot de WhatsApp)</span>
+          Teléfono <span class="text-xs font-normal text-slate-500">(opcional)</span>
         </label>
-        <input type="tel" name="telefono" id="id_telefono"
+        <input type="tel" name="telefono" id="id_telefono" maxlength="50"
                placeholder="11 1234 5678"
                class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg
                       focus:border-blue-500 focus:ring-2 focus:ring-blue-200 focus:outline-none">
@@ -206,13 +206,13 @@ con acciones inline (cambiar tipo, resetear password, desactivar).
     {% else %}
       <ul class="divide-y divide-slate-100">
         {% for u in usuarios %}
-        <li class="p-4 hover:bg-slate-50 transition">
-          <div class="flex items-start gap-3">
+        <li id="user-{{ u.id }}" class="p-4 hover:bg-slate-50 transition">
+          <div class="flex flex-wrap items-start gap-3">
             {# Avatar/ícono según tipo #}
             <div class="text-2xl flex-shrink-0">
               {% if u.is_superuser %}👑{% elif u.es_repartidor %}🚚{% else %}👔{% endif %}
             </div>
-            <div class="flex-1 min-w-0">
+            <div class="flex-1 min-w-0 break-words">
               <div class="flex items-center gap-2 flex-wrap">
                 <span class="font-semibold text-slate-900">{{ u.username }}</span>
                 {% if u.es_yo_mismo %}
@@ -257,22 +257,27 @@ con acciones inline (cambiar tipo, resetear password, desactivar).
               </div>
             </div>
 
-            {% if not u.es_vendedor and not u.es_repartidor %}
-            <div class="flex flex-wrap gap-1 flex-shrink-0">
-              <form method="post" action="/usuarios/{{ u.id }}/agregar-vendedor/" class="inline">
-                {% csrf_token %}
-                <button type="submit"
-                        title="Mantiene sus permisos actuales y agrega el perfil de vendedor"
-                        class="text-xs px-2 py-1 bg-blue-100 hover:bg-blue-200 text-blue-800 rounded">
-                  👔 Agregar como vendedor
-                </button>
-              </form>
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <a href="{% url 'edit_user_details' u.id %}"
+                 aria-label="Editar datos de {{ u.username }}"
+                 class="inline-flex items-center px-3 py-2 text-sm font-semibold text-blue-800 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-lg">
+                Editar datos
+              </a>
+              {% if not u.es_vendedor and not u.es_repartidor %}
+                <form method="post" action="/usuarios/{{ u.id }}/agregar-vendedor/" class="inline">
+                  {% csrf_token %}
+                  <button type="submit"
+                          title="Mantiene sus permisos actuales y agrega el perfil de vendedor"
+                          class="text-xs px-2 py-1 bg-blue-100 hover:bg-blue-200 text-blue-800 rounded">
+                    👔 Agregar como vendedor
+                  </button>
+                </form>
+              {% endif %}
             </div>
-            {% endif %}
 
             {# Acciones — solo si NO sos vos mismo #}
             {% if not u.es_yo_mismo %}
-            <div class="flex flex-wrap gap-1 flex-shrink-0">
+            <div class="flex flex-wrap gap-1">
               {# Cambiar tipo #}
               {% if not u.es_repartidor %}
                 <form method="post" action="/usuarios/{{ u.id }}/cambiar-tipo/" class="inline">

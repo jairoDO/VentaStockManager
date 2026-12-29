@@ -27,10 +27,13 @@
           <a href="/admin/venta/pedido/" class="text-blue-700 underline">Volver al administrador</a>
         </div>
       {% else %}
-        <form method="post" action="{% url 'logout' %}">
-          {% csrf_token %}
-          <button type="submit" class="text-sm text-slate-600 underline">Cerrar sesión</button>
-        </form>
+        <div class="flex flex-wrap items-center gap-4 text-sm">
+          <a href="{% url 'my_profile' %}" class="font-semibold text-blue-700 underline">Mi perfil</a>
+          <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="text-slate-600 underline">Cerrar sesión</button>
+          </form>
+        </div>
       {% endif %}
     </header>
 

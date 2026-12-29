@@ -1036,6 +1036,125 @@ class RepartoFlujoTests(TestCase):
             ":type=\"mostrarPasswordReset ? 'text' : 'password'\"",
         )
 
+    def test_admin_can_edit_personal_details_without_changing_access(self):
+        self.client.force_login(self.admin)
+        user = self.usuario_vendedor
+        url = reverse('edit_user_details', args=[user.pk])
+        self.assertContains(self.client.get(reverse('gestion_usuarios')), url)
+        self.assertContains(self.client.get(reverse('admin:index')), reverse('my_profile'))
+        form = self.client.get(url).context['form']
+        self.assertEqual(form.initial['first_name'], self.vendedor.nombre)
+        self.assertEqual(form.initial['last_name'], self.vendedor.apellido)
+        self.assertNotIn('username', form.fields)
+        self.assertNotIn('password', form.fields)
+        data = {
+            'first_name': 'María', 'last_name': 'Pérez', 'email': 'maria@example.org',
+            'seller_phone': '3515550101', 'username': 'another', 'is_superuser': '1',
+            'is_active': '0', 'password': 'new-password',
+        }
+        response = self.client.post(url, data, follow=True)
+        self.assertContains(response, 'María Pérez')
+        user.refresh_from_db()
+        self.vendedor.refresh_from_db()
+        self.assertEqual(user.get_full_name(), 'María Pérez')
+        self.assertEqual(user.email, 'maria@example.org')
+        self.assertEqual(user.username, 'vendedor_reparto')
+        self.assertTrue(user.check_password('x'))
+        self.assertTrue(user.is_active and user.is_staff)
+        self.assertFalse(user.is_superuser)
+        self.assertEqual(self.vendedor.fullname(), 'María Pérez')
+        self.assertEqual(self.vendedor.telefono, '3515550101')
+
+    def test_personal_profile_only_edits_the_signed_in_user(self):
+        profile = reverse('my_profile')
+        other = reverse('edit_user_details', args=[self.admin.pk])
+        self.assertRedirects(self.client.get(profile), f"{reverse('login')}?next={profile}")
+        self.client.force_login(self.usuario_vendedor)
+        self.assertContains(self.client.get(reverse('venta_nueva')), profile)
+        self.assertEqual(self.client.get(other).status_code, 403)
+        self.assertEqual(self.client.post(other, {'first_name': 'Otro'}).status_code, 403)
+        self.client.force_login(self.usuario_repartidor)
+        self.assertContains(self.client.get(reverse('reparto_panel')), profile)
+        data = {'first_name': 'Ana', 'last_name': 'Paz', 'driver_phone': '3515550123', 'user_id': self.admin.pk}
+        self.assertRedirects(self.client.post(profile, data), profile)
+        self.repartidor.refresh_from_db()
+        self.assertEqual(self.repartidor.nombre, 'Ana Paz')
+        self.assertEqual(self.repartidor.telefono, '3515550123')
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.first_name, '')
+        self.assertEqual(self.client.post(other, data).status_code, 403)
+
+    def test_phone_only_edits_preserve_legacy_names_orders_and_campaign_recipients(self):
+        from wa_campania.models import Campania
+        from wa_campania.tasks import crear_envios_pendientes
+
+        sale = self._crear_venta()
+        order = sale.pedido
+        order.repartidor = self.repartidor
+        order.save(update_fields=['repartidor'])
+        self.cliente.puede_recibir_whatsapp = True
+        self.cliente.save(update_fields=['puede_recibir_whatsapp'])
+        self.vendedor.apellido = 'Vendedor'
+        self.vendedor.save(update_fields=['apellido'])
+        self.usuario_vendedor.email = 'ventas@example.org'
+        self.usuario_vendedor.save(update_fields=['email'])
+        profile = reverse('my_profile')
+
+        for user, field, number in (
+            (self.usuario_vendedor, 'seller_phone', '351 555 0123'),
+            (self.usuario_repartidor, 'driver_phone', '351 555 0124'),
+            (self.admin, 'phone', '351 555 0125'),
+        ):
+            self.client.force_login(user)
+            form = self.client.get(profile).context['form']
+            data = {**form.initial, field: number}
+            self.assertRedirects(self.client.post(profile, data), profile)
+            self.assertEqual(self.client.get(profile).context['form'].initial[field], number)
+            user.refresh_from_db()
+            self.assertEqual(user.get_full_name(), '')
+            self.assertTrue(user.check_password('x'))
+
+        self.vendedor.refresh_from_db()
+        self.repartidor.refresh_from_db()
+        self.assertEqual(self.vendedor.apellido, 'Vendedor')
+        self.assertEqual(self.repartidor.nombre, 'Repartidor Uno')
+        self.assertEqual(self.usuario_vendedor.email, 'ventas@example.org')
+        self.cliente.refresh_from_db()
+        self.assertEqual(self.cliente.telefono, '3515555555')
+        self.assertEqual(self.cliente.whatsapp_number, '5493515555555')
+        self.assertEqual(self.cliente.vendedor_asignado_id, self.vendedor.pk)
+        sale.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(sale.vendedor_id, self.vendedor.pk)
+        self.assertEqual(order.repartidor_id, self.repartidor.pk)
+        self.assertEqual(order.venta_id, sale.pk)
+        campaign = Campania.objects.create(
+            nombre='Prueba', mensaje='Hola', audiencia_filtro={'vendedor_ids': [self.vendedor.pk]},
+        )
+        self.assertEqual(crear_envios_pendientes(campaign), 1)
+        self.assertEqual(campaign.envios.get().telefono_usado, self.cliente.whatsapp_number)
+
+    def test_dual_profile_validates_before_updating_both_roles(self):
+        self.client.force_login(self.usuario_vendedor)
+        driver = Repartidor.objects.create(usuario=self.usuario_vendedor, nombre='Venta Uno')
+        url = reverse('my_profile')
+        data = {
+            'first_name': 'Ana', 'last_name': 'Paz', 'email': 'bad-email',
+            'seller_phone': '123', 'driver_phone': '456',
+        }
+        self.assertIn('email', self.client.post(url, data).context['form'].errors)
+        data.update(email='ana@example.org', last_name='A' * 150)
+        self.assertIn('last_name', self.client.post(url, data).context['form'].errors)
+        self.vendedor.refresh_from_db()
+        self.assertEqual(self.vendedor.fullname(), 'Venta Uno')
+        data['last_name'] = 'Paz'
+        self.assertRedirects(self.client.post(url, data), url)
+        driver.refresh_from_db()
+        self.vendedor.refresh_from_db()
+        self.assertEqual(driver.nombre, 'Ana Paz')
+        self.assertEqual(self.vendedor.fullname(), 'Ana Paz')
+        self.assertEqual((self.vendedor.telefono, driver.telefono), ('123', '456'))
+
     def test_panel_admin_reemplaza_user_clasico_por_accesos_de_rol(self):
         from VentaStockManager.admin import admin_site
 
@@ -1068,6 +1187,7 @@ class RepartoFlujoTests(TestCase):
             'password': 'clave-segura-123',
             'nombre': 'Admin',
             'apellido': 'Directo',
+            'telefono': '+54 9 351 555 0102',
             'tipo': 'superuser',
         })
 
@@ -1081,6 +1201,27 @@ class RepartoFlujoTests(TestCase):
         self.assertTrue(administrador.is_staff)
         self.assertTrue(administrador.is_superuser)
         self.assertFalse(Vendedor.objects.filter(usuario=administrador).exists())
+        self.assertEqual(administrador.personal_contact.phone, '+54 9 351 555 0102')
+        self.assertContains(self.client.get(reverse('gestion_usuarios')), '+54 9 351 555 0102')
+
+    def test_admin_without_operational_profile_can_edit_phone(self):
+        self.client.force_login(self.admin)
+        url = reverse('my_profile')
+        self.assertContains(self.client.get(url), 'name="phone"')
+        phone = '+54 9 351 555-0123'
+        self.assertRedirects(self.client.post(url, {'phone': phone}), url)
+        self.assertEqual(self.client.get(url).context['form'].initial['phone'], phone)
+        self.assertContains(self.client.get(reverse('gestion_usuarios')), phone)
+        self.assertIn('phone', self.client.post(url, {'phone': '1' * 51}).context['form'].errors)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.personal_contact.phone, phone)
+        self.assertTrue(self.admin.check_password('x'))
+        self.assertFalse(Vendedor.objects.filter(usuario=self.admin).exists())
+        self.assertFalse(Repartidor.objects.filter(usuario=self.admin).exists())
+        self.assertRedirects(self.client.post(reverse('agregar_perfil_vendedor', args=[self.admin.pk])),
+                             reverse('gestion_usuarios'))
+        self.assertEqual(Vendedor.objects.get(usuario=self.admin).telefono, phone)
+        self.assertEqual(self.client.get(url).context['form'].initial['seller_phone'], phone)
 
     def test_administrador_puede_agregarse_perfil_vendedor_sin_perder_rol(self):
         self.client.force_login(self.admin)

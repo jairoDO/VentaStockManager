@@ -22,21 +22,125 @@ Auth: requiere `is_superuser`. Vendedores NO ven esta pantalla
 """
 from __future__ import annotations
 
+from django import forms
 from django.contrib import messages
-from django.contrib.auth.decorators import user_passes_test
+from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.models import User
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 
-from vendedor.models import Repartidor, Vendedor
+from vendedor.models import Repartidor, UserContact, Vendedor
 
 
 def _solo_superuser(u) -> bool:
     """Predicado para user_passes_test."""
     return bool(u.is_authenticated and u.is_superuser)
+
+
+class PersonalDetailsForm(forms.Form):
+    first_name = forms.CharField(label='Nombre', max_length=150)
+    last_name = forms.CharField(label='Apellido', max_length=150, required=False)
+    email = forms.EmailField(label='Correo electrónico', max_length=254, required=False)
+
+    def __init__(self, account, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.account = account
+        self.seller = getattr(account, 'vendedor', None)
+        self.driver = getattr(account, 'repartidor', None)
+        first_name, last_name = account.first_name, account.last_name
+        if not first_name and self.seller:
+            first_name = self.seller.nombre
+            if not last_name and self.seller.apellido not in ('Sin apellido', 'Vendedor'):
+                last_name = self.seller.apellido
+        elif not first_name and self.driver:
+            first_name = self.driver.nombre
+        self.initial.update(first_name=first_name, last_name=last_name, email=account.email)
+        if self.seller:
+            self.fields['seller_phone'] = self._phone_field(
+                'Teléfono de ventas' if self.driver else 'Teléfono',
+            )
+            self.initial['seller_phone'] = self.seller.telefono
+        if self.driver:
+            self.fields['driver_phone'] = self._phone_field(
+                'Teléfono de reparto' if self.seller else 'Teléfono',
+            )
+            self.initial['driver_phone'] = self.driver.telefono
+        if not self.seller and not self.driver:
+            self.fields['first_name'].required = bool(first_name)
+            self.fields['phone'] = self._phone_field('Teléfono')
+            self.initial['phone'] = account.personal_contact.phone if hasattr(account, 'personal_contact') else ''
+
+    @staticmethod
+    def _phone_field(label):
+        return forms.CharField(
+            label=label, required=False, max_length=50,
+            widget=forms.TextInput(attrs={'type': 'tel', 'autocomplete': 'tel'}),
+        )
+
+    def clean(self):
+        data = super().clean()
+        self.full_name = ' '.join(filter(None, (data.get('first_name'), data.get('last_name'))))
+        if self.driver and len(self.full_name) > Repartidor._meta.get_field('nombre').max_length:
+            self.add_error('last_name', 'El nombre y el apellido juntos pueden tener hasta 150 caracteres.')
+        return data
+
+    def save(self):
+        data = self.cleaned_data
+        changed = set(self.changed_data).intersection(self.data)
+        account_fields = changed.intersection({'first_name', 'last_name', 'email'})
+        if account_fields:
+            for field in account_fields:
+                setattr(self.account, field, data[field])
+            self.account.save(update_fields=account_fields)
+
+        name_changed = bool(account_fields.intersection({'first_name', 'last_name'}))
+        if self.seller and name_changed:
+            self.seller.nombre = data['first_name']
+            self.seller.apellido = data['last_name'] or 'Sin apellido'
+            self.seller.save(update_fields=['nombre', 'apellido'])
+        if self.driver and name_changed:
+            self.driver.nombre = self.full_name
+            self.driver.save(update_fields=['nombre'])
+        if 'seller_phone' in changed:
+            self.seller.telefono = data['seller_phone'] or None
+            self.seller.save(update_fields=['telefono'])
+        if 'driver_phone' in changed:
+            self.driver.telefono = data['driver_phone']
+            self.driver.save(update_fields=['telefono'])
+        if 'phone' in changed:
+            UserContact.objects.update_or_create(user=self.account, defaults={'phone': data['phone']})
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+@transaction.atomic
+def edit_profile(request, user_id=None):
+    managing = user_id is not None
+    if managing and not request.user.is_superuser:
+        raise PermissionDenied
+    accounts = User.objects.filter(Q(is_staff=True) | Q(repartidor__isnull=False))
+    if request.method == 'POST':
+        accounts = accounts.select_for_update(of=('self',))
+    account = get_object_or_404(accounts, pk=user_id if managing else request.user.pk)
+    if not managing and not account.is_staff and not account.repartidor.activo:
+        raise PermissionDenied
+    if managing:
+        return_url = reverse('gestion_usuarios') + f'#user-{account.pk}'
+    else:
+        return_url = reverse('admin:index' if account.is_staff else 'reparto_panel')
+    form = PersonalDetailsForm(account, request.POST if request.method == 'POST' else None)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, f'Se guardaron los datos de {account.username}.')
+        return redirect(return_url if managing else 'my_profile')
+    return render(request, 'cliente/edit_profile.html', {
+        'form': form, 'account': account, 'managing': managing, 'return_url': return_url,
+    })
 
 
 @user_passes_test(_solo_superuser, login_url='/admin/login/')
@@ -52,7 +156,7 @@ def lista_usuarios(request: HttpRequest) -> HttpResponse:
         .order_by('-is_superuser', 'username')  # superusers primero
         # Vendedor.usuario es OneToOneField → reverse usable con select_related.
         # El accessor en el User es `user.vendedor` (singular, no _set).
-        .select_related('vendedor', 'repartidor')
+        .select_related('vendedor', 'repartidor', 'personal_contact')
     )
     usuarios = []
     for u in usuarios_qs:
@@ -87,6 +191,7 @@ def lista_usuarios(request: HttpRequest) -> HttpResponse:
             'telefono': (
                 vendedor_asociado.telefono if vendedor_asociado
                 else repartidor_asociado.telefono if repartidor_asociado
+                else u.personal_contact.phone if hasattr(u, 'personal_contact')
                 else ''
             ),
             'es_yo_mismo': u.id == request.user.id,
@@ -130,9 +235,6 @@ def crear_usuario(request: HttpRequest) -> HttpResponse:
     nombre = (request.POST.get('nombre') or '').strip()
     apellido = (request.POST.get('apellido') or '').strip()
     email = (request.POST.get('email') or '').strip()
-    # Teléfono: lo guardamos en Vendedor.telefono. Sirve para futuras
-    # integraciones con el bot de WhatsApp (avisos al vendedor sobre
-    # pedidos asignados, recordatorios, etc.) y como contacto del operador.
     telefono = (request.POST.get('telefono') or '').strip()
     tipo = (request.POST.get('tipo') or 'vendedor').lower()
 
@@ -147,6 +249,8 @@ def crear_usuario(request: HttpRequest) -> HttpResponse:
         errors.append('La contraseña tiene que tener al menos 8 caracteres.')
     if not nombre:
         errors.append('El nombre es obligatorio.')
+    if len(telefono) > 50:
+        errors.append('El teléfono puede tener hasta 50 caracteres.')
     if username and User.objects.filter(username=username).exists():
         errors.append(f'Ya existe un usuario con el nombre "{username}".')
 
@@ -183,6 +287,8 @@ def crear_usuario(request: HttpRequest) -> HttpResponse:
                 nombre=' '.join(filter(None, (nombre, apellido))),
                 telefono=telefono,
             )
+        elif telefono:
+            UserContact.objects.create(user=user, phone=telefono)
 
     tipo_legible = {
         'superuser': 'Administrador',
@@ -228,20 +334,25 @@ def cambiar_tipo(request: HttpRequest, user_id: int) -> HttpResponse:
 
 @user_passes_test(_solo_superuser, login_url='/admin/login/')
 @require_POST
+@transaction.atomic
 def agregar_perfil_vendedor(request: HttpRequest, user_id: int) -> HttpResponse:
     """Agrega capacidad de vendedor sin quitar el rol administrativo."""
-    user = get_object_or_404(User, pk=user_id)
+    user = get_object_or_404(User.objects.select_for_update(), pk=user_id)
     if hasattr(user, 'vendedor'):
         messages.info(request, f'"{user.username}" ya tiene perfil de vendedor.')
         return HttpResponseRedirect('/usuarios/')
 
     nombre = (user.first_name or user.username).strip()
     apellido = (user.last_name or 'Vendedor').strip()
+    contact = getattr(user, 'personal_contact', None)
     Vendedor.objects.create(
         usuario=user,
         nombre=nombre,
         apellido=apellido,
+        telefono=contact.phone if contact else None,
     )
+    if contact:
+        contact.delete()
     messages.success(
         request,
         f'✓ "{user.username}" ahora también puede trabajar como vendedor. '

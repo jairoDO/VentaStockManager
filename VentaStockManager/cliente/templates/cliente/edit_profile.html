@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if managing %}Editar datos{% else %}Mi perfil{% endif %} | Golosinas Insa</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f5f7fa; color: #1e293b; font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 540px; margin: auto; padding: 24px 16px; }
+    a { color: #155d96; font-weight: 600; }
+    form { padding: clamp(18px, 5vw, 30px); background: white; border: 1px solid #dbe3ea; border-radius: 14px; }
+    h1 { font-size: 26px; margin: 0; }
+    p { margin: 4px 0 20px; overflow-wrap: anywhere; color: #475569; }
+    label { display: block; font-weight: 600; margin-top: 16px; }
+    input { display: block; width: 100%; margin-top: 5px; border: 1px solid #94a3b8; border-radius: 7px; padding: 10px 12px; color: inherit; font: inherit; }
+    input[aria-invalid="true"] { border-color: #b91c1c; }
+    :focus-visible { outline: 3px solid #60a5fa; outline-offset: 3px; }
+    .errorlist { color: #991b1b; margin: 6px 0 0; padding-left: 20px; font-size: 14px; }
+    .notice { color: #15583e; background: #e5f7ed; padding: 12px; border-radius: 7px; }
+    .actions { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-top: 24px; }
+    button { border: 0; border-radius: 7px; background: #155d96; color: white; padding: 12px 18px; font: inherit; font-weight: 600; cursor: pointer; }
+    button:hover { background: #104a78; }
+  </style>
+</head>
+<body>
+  <main>
+    <form method="post">
+      {% csrf_token %}
+      <h1>{% if managing %}Editar datos{% else %}Mi perfil{% endif %}</h1>
+      <p>Usuario de acceso <strong>{{ account.username }}</strong></p>
+      {% for message in messages %}<p role="status" class="notice">{{ message }}</p>{% endfor %}
+      {{ form.non_field_errors }}
+      {% for field in form %}
+        {{ field.label_tag }}
+        {{ field }}
+        {{ field.errors }}
+      {% endfor %}
+      <div class="actions">
+        <button type="submit">Guardar cambios</button>
+        <a href="{{ return_url }}">{% if managing %}Volver a usuarios{% elif account.is_staff %}Volver al inicio{% else %}Volver a reparto{% endif %}</a>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

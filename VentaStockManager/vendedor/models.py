@@ -31,6 +31,13 @@ def validate_cuil(value):
     if not validar_cuil(value):
         raise ValidationError(f'{value} no es un CUIL válido')
     
+class UserContact(models.Model):
+    """Contact details for accounts without a sales or delivery profile."""
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='personal_contact')
+    phone = models.CharField(max_length=50, blank=True, default='')
+
+
 class Vendedor(models.Model):
     GENERO_CHOICES = [
         ('M', 'Masculino'),
